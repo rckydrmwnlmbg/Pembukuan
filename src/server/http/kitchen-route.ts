@@ -23,12 +23,8 @@ const KitchenParamsSchema = z
   .passthrough();
 
 /**
- * Pembungkus wajib untuk seluruh Route Handler per dapur (SECURITY.md S-07 & PV-05):
- * 1. Memvalidasi UUID kitchenId dari path params.
- * 2. Memeriksa same-origin pada metode tulis (POST/PUT/PATCH/DELETE).
- * 3. Memverifikasi sesi pengguna (AAL2) dan keanggotaan peran di dapur (404 jika ditolak).
- * 4. Menerapkan rate limit per pengguna (429 disertai header Retry-After).
- * 5. Memvalidasi input dengan `schema.strict()` (menolak field ekstra / mass assignment).
+ * Pembungkus wajib Route Handler per dapur: validasi UUID, same-origin pada tulis,
+ * sesi AAL2 + peran (404 jika ditolak), rate limit, dan `schema.strict()` (SECURITY.md S-07, PV-05).
  */
 export function kitchenRoute<TShape extends z.ZodRawShape>(
   roles: Role[],

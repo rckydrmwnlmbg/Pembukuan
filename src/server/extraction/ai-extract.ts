@@ -153,7 +153,7 @@ export function normalizeRawAiOutput(rawText: string): Extracted | null {
 
     const parsedJson = JSON.parse(match[0]) as Record<string, unknown>;
 
-    // Ambil field dengan nama alternatif (bahasa Indonesia / snake_case)
+    // Terima alias nama field bahasa Indonesia dan snake_case dari keluaran AI.
     const rawDate =
       parsedJson.txDate ??
       parsedJson.tx_date ??
@@ -196,7 +196,6 @@ export function normalizeRawAiOutput(rawText: string): Extracted | null {
       parsedJson.catatan ??
       parsedJson.keterangan;
 
-    // Normalisasi format tanggal YYYY-MM-DD
     let txDate: string | null = null;
     if (typeof rawDate === 'string') {
       const trimmed = rawDate.trim();
@@ -211,7 +210,6 @@ export function normalizeRawAiOutput(rawText: string): Extracted | null {
       }
     }
 
-    // Normalisasi amount: ambil digit rupiah
     let amount: string | null = null;
     if (typeof rawAmount === 'number' && Number.isFinite(rawAmount) && rawAmount > 0) {
       amount = Math.floor(rawAmount).toString();
@@ -223,7 +221,6 @@ export function normalizeRawAiOutput(rawText: string): Extracted | null {
       }
     }
 
-    // Normalisasi referenceNo
     let referenceNo: string | null = null;
     if (typeof rawRef === 'string' && rawRef.trim().length > 0) {
       referenceNo = rawRef.trim().slice(0, 64);
@@ -231,7 +228,6 @@ export function normalizeRawAiOutput(rawText: string): Extracted | null {
       referenceNo = String(rawRef);
     }
 
-    // Normalisasi confidence
     const confidence: Record<string, number> = {};
     if (parsedJson.confidence && typeof parsedJson.confidence === 'object') {
       for (const [k, v] of Object.entries(
@@ -382,13 +378,11 @@ export async function aiExtract(
     }
   }
 
-  // Panggilan AI sungguhan
   if (!apiKey) {
     logger.warn({ ms: Date.now() - started }, 'extraction_skipped_no_api_key');
     return null;
   }
 
-  // Deteksi jenis provider AI
   const isAnthropic =
     Boolean(env.ANTHROPIC_API_KEY) ||
     apiKey.startsWith('sk-ant-');
@@ -405,7 +399,6 @@ export async function aiExtract(
 
   let res: Response;
 
-  // Jalur Anthropic Messages API
   if (isAnthropic) {
     const anthropicModel =
       env.LLM_MODEL && !env.LLM_MODEL.includes('deepseek')
@@ -493,7 +486,7 @@ export async function aiExtract(
     }
   }
 
-  // Jalur OpenAI-Compatible Vision (OpenAI, Gemini, Groq, DeepSeek, OpenRouter, dll.)
+  // Jalur OpenAI-compatible Vision API (OpenAI, Gemini, Groq, dll.).
   let endpoint = `${(env.AI_BASE_URL || 'https://api.openai.com/v1').replace(/\/+$/, '')}/chat/completions`;
   let model = env.LLM_MODEL || 'gpt-4o-mini';
 
@@ -504,7 +497,6 @@ export async function aiExtract(
     endpoint = 'https://api.groq.com/openai/v1/chat/completions';
     model = env.LLM_MODEL && !env.LLM_MODEL.includes('deepseek') ? env.LLM_MODEL : 'llama-3.2-11b-vision-preview';
   } else if (!env.AI_BASE_URL) {
-    // Default OpenAI
     endpoint = 'https://api.openai.com/v1/chat/completions';
     model = env.LLM_MODEL && !env.LLM_MODEL.includes('deepseek') ? env.LLM_MODEL : 'gpt-4o-mini';
   }

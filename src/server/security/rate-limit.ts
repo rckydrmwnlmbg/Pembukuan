@@ -111,7 +111,7 @@ function createLimiter(
         },
       };
     } catch {
-      // Fallback ke in-memory jika inisialisasi Redis gagal
+      // Fallback ke in-memory jika inisialisasi klien Redis gagal.
     }
   }
 

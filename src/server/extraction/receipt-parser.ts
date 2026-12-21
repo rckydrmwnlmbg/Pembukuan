@@ -42,7 +42,6 @@ const BANK_PATTERNS: Array<{ regex: RegExp; name: string }> = [
 ];
 
 function extractDate(text: string): string | null {
-  // 1. DD-Mon-YYYY atau DD Mon YYYY atau DD/Mon/YYYY (misal: 22-Jan-2026 atau 25 Maret 2026)
   const dMonY = text.match(/\b(0?[1-9]|[12]\d|3[01])[-/\s]+([A-Za-z]{3,9})[-/\s]+(20\d{2})\b/i);
   if (dMonY) {
     const day = dMonY[1]!.padStart(2, '0');
@@ -54,13 +53,11 @@ function extractDate(text: string): string | null {
     }
   }
 
-  // 2. YYYY-MM-DD
   const iso = text.match(/\b(20\d{2})[-/](0[1-9]|1[0-2])[-/](0[1-9]|[12]\d|3[01])\b/);
   if (iso) {
     return `${iso[1]}-${iso[2]}-${iso[3]}`;
   }
 
-  // 3. DD/MM/YYYY or DD-MM-YYYY
   const dmy = text.match(/\b(0[1-9]|[12]\d|3[01])[-/](0[1-9]|1[0-2])[-/](20\d{2})\b/);
   if (dmy) {
     return `${dmy[3]}-${dmy[2]}-${dmy[1]}`;
@@ -70,25 +67,22 @@ function extractDate(text: string): string | null {
 }
 
 function extractAmount(text: string): string | null {
-  // 1. Label eksplisit: Amount / Nominal / Total / Transfer : [IDR/Rp] 6,000,000.00
   const labeled = text.match(
     /(?:nominal|jumlah|total|sebesar|transfer|amount)(?:\s*(?:transfer|transaksi))?[:\s]*(?:idr|rp\.?)?\s*([\d.,]+)/i,
   );
   if (labeled && labeled[1]) {
     const raw = labeled[1].trim();
-    // Hilangkan desimal sen ,00 atau .00 di akhir jika ada
     const noCents = raw.replace(/[,.]00$/, '');
     const digits = noCents.replace(/[^\d]/g, '');
     if (digits.length >= 1 && digits.length <= 13) {
       try {
         if (BigInt(digits) > 0n) return digits;
       } catch {
-        // Abaikan
+        // Kandidat digit bukan bilangan bulat valid; lanjut ke pola berikutnya.
       }
     }
   }
 
-  // 2. Format IDR atau Rp dengan pemisah: IDR 6,000,000.00 atau Rp 2.450.000
   const curMatches = text.matchAll(/(?:rp\.?|idr)\s*(\d{1,3}(?:[.,]\d{3})*(?:[.,]\d{2})?|\d{4,12})\b/gi);
   for (const m of curMatches) {
     const raw = m[1] ?? '';
@@ -98,7 +92,7 @@ function extractAmount(text: string): string | null {
       try {
         if (BigInt(digits) > 0n) return digits;
       } catch {
-        // Abaikan
+        // Kandidat digit bukan bilangan bulat valid; lanjut ke kecocokan berikutnya.
       }
     }
   }
@@ -107,13 +101,12 @@ function extractAmount(text: string): string | null {
 }
 
 function extractReferenceNo(text: string): string | null {
-  // 1. Nomor referensi numerik panjang (mis. 20260122131628675842) khas BNI Direct / CMS / Core
+  // Nomor referensi numerik panjang khas BNI Direct/CMS.
   const longNum = text.match(/\b(20\d{14,24})\b/);
   if (longNum && longNum[1]) {
     return longNum[1].trim();
   }
 
-  // 2. Reference No. : 202603250001 atau No. Ref : 202603250001
   const refMatch = text.match(
     /(?:reference\s*no\.?|ref(?:erence)?\s*id|no\.?\s*(?:ref(?:erensi)?|transaksi|resi|dokumen|order)|id\s*transaksi|trace\s*no)[:\s]*([A-Za-z0-9\-_./]{6,64})/i,
   );
@@ -121,7 +114,6 @@ function extractReferenceNo(text: string): string | null {
     return refMatch[1].trim();
   }
 
-  // 3. Fallback: digit 10-14 berawalan 20
   const midNum = text.match(/\b(20\d{10,13})\b/);
   if (midNum && midNum[1]) {
     return midNum[1].trim();
@@ -139,7 +131,7 @@ function extractAccountsAndNames(text: string): {
   let recipientAccount: string | null = null;
   let recipientName: string | null = null;
 
-  // 1. Pola CMS / Corporate: From Account dan To Account dengan format: <nomor_rekening>/<nama_pemilik>
+  // Pola CMS/corporate: pasangan <nomor_rekening>/<nama_pemilik>.
   const pairs = Array.from(text.matchAll(/(\d{8,25})\s*\/\s*([^\n\r(]+)/g));
   if (pairs.length >= 2) {
     senderAccount = pairs[0]![1]!.trim();
@@ -150,7 +142,6 @@ function extractAccountsAndNames(text: string): {
     recipientName = pairs[0]![2]!.trim().replace(/\s{2,}.*$/, '').trim();
   }
 
-  // 2. Pola label eksplisit jika belum terisi
   if (!recipientAccount) {
     const toAcc = text.match(
       /(?:to\s*account|rekening\s*(?:tujuan|penerima)|ke\s*rekening|no\.?\s*rek(?:ening)?\s*tujuan|rekening\s*tujuan)[:\s]*(\d{8,25})/i,
@@ -170,7 +161,6 @@ function extractAccountsAndNames(text: string): {
   }
 
   if (!recipientName) {
-    // a.n UD Pangan Segar
     const anMatch = text.match(/(?:a\.n\.?|atas\s*nama)\s+([^\n\r,:]{2,80})/i);
     if (anMatch && anMatch[1]) {
       recipientName = anMatch[1].trim().replace(/\s+(?:ke|dari|nominal|rp|bank).*$/i, '');
@@ -191,7 +181,6 @@ function extractAccountsAndNames(text: string): {
 }
 
 function extractBank(text: string): string | null {
-  // 1. Cek jika ada label eksplisit: Bank Tujuan : BCA
   const labeled = text.match(/(?:bank\s*(?:tujuan|penerima)?|nama\s*bank)[:\s]*([A-Za-z0-9\s]{2,30})/i);
   if (labeled && labeled[1]) {
     const trimmed = labeled[1].trim().toUpperCase();
@@ -200,14 +189,13 @@ function extractBank(text: string): string | null {
     }
   }
 
-  // 2. Cek kata kunci bank di seluruh teks
   for (const b of BANK_PATTERNS) {
     if (b.regex.test(text)) {
       return b.name;
     }
   }
 
-  // 3. Jika In-House Transfer (misal BNI Direct internal)
+  // Transfer internal (In-House) pada BNI Direct tidak selalu mencetak nama bank.
   if (/in\s*house\s*transfer/i.test(text)) {
     return 'BNI';
   }
@@ -216,7 +204,6 @@ function extractBank(text: string): string | null {
 }
 
 function extractMemo(text: string): string | null {
-  // 1. Cari keterangan berita / remark yang jelas
   const memoLines = text.match(/(?:INSENTIF\s+[^\n\r]+|BIAYA\s+[^\n\r]+|PEMBELIAN\s+[^\n\r]+|PEMBAYARAN\s+[^\n\r]+|BELANJA\s+[^\n\r]+)/i);
   if (memoLines && memoLines[0]) {
     return memoLines[0].trim();
@@ -244,7 +231,7 @@ export function parseReceiptText(rawText: string): Extracted | null {
   const txDate = extractDate(rawText);
   const amount = extractAmount(rawText);
 
-  // Jika tanggal atau nominal tidak terbaca dengan pasti, gagal aman (AGENTS.md #5)
+  // Gagal aman: jangan menebak bila tanggal atau nominal tidak terbaca (AGENTS.md #5).
   if (!txDate || !amount) {
     return null;
   }

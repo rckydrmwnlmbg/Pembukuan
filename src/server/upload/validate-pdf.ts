@@ -31,21 +31,17 @@ export function sanitizeDisplayName(name: string): string {
 export function hasPdfMagicBytes(bytes: Uint8Array): boolean {
   return (
     bytes.length >= 5 &&
-    bytes[0] === 0x25 && // %
-    bytes[1] === 0x50 && // P
-    bytes[2] === 0x44 && // D
-    bytes[3] === 0x46 && // F
-    bytes[4] === 0x2d // -
+    bytes[0] === 0x25 &&
+    bytes[1] === 0x50 &&
+    bytes[2] === 0x44 &&
+    bytes[3] === 0x46 &&
+    bytes[4] === 0x2d
   );
 }
 
 /**
- * Memvalidasi berkas PDF unggahan:
- * 1. Ukuran > 0 dan <= 10 MB (`413` bila melebihi batas).
- * 2. Magic bytes `%PDF-` (`415` bila bukan PDF asli).
- * 3. Bukan PDF yang diproteksi kata sandi atau rusak (`422` dengan alasan spesifik — PRD E2).
- * 4. Jumlah halaman 1..10 (`422` bila melebihi `MAX_PDF_PAGES` — S-08).
- * 5. Menghitung SHA-256 dan membuat path Storage acak `<kitchenId>/<uuid>.pdf` (S-03).
+ * Validasi PDF unggahan: maks 10 MB, magic bytes `%PDF-`, bukan terenkripsi, 1..10 halaman,
+ * lalu hitung SHA-256 dan buat path Storage acak `<kitchenId>/<uuid>.pdf` (PRD E2, S-03, S-08).
  */
 export async function validatePdfBytes(
   bytes: Uint8Array,

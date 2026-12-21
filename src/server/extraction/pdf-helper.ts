@@ -12,7 +12,7 @@ function decodePdfString(token: string): string {
     const hex = token.slice(1, -1);
     try {
       const buf = Buffer.from(hex, 'hex');
-      // Periksa apakah UTF-16BE (diawali 0xFEFF atau berseling 0x00)
+      // Deteksi UTF-16BE (diawali BOM 0xFEFF atau byte tinggi 0x00).
       if (buf.length >= 2 && buf[0] === 0xfe && buf[1] === 0xff) {
         const sub = buf.subarray(2);
         const swapped = Buffer.alloc(sub.length);
@@ -55,7 +55,6 @@ function decodePdfString(token: string): string {
 function parseStreamText(content: string): string[] {
   const parts: string[] = [];
 
-  // 1. Array TJ: [ (Hello) -20 (World) ] TJ
   const tjArrayRe = /\[(.*?)\]\s*TJ/gs;
   let tjM = tjArrayRe.exec(content);
   while (tjM !== null) {
@@ -74,7 +73,6 @@ function parseStreamText(content: string): string[] {
     tjM = tjArrayRe.exec(content);
   }
 
-  // 2. Operator Tj tunggal: (BCA Transfer) Tj atau <54657374> Tj
   const singleTjRe = /(?:\((?:[^\\)]|\\.)*\)|<[0-9a-fA-F]+>)\s*Tj/g;
   let sM = singleTjRe.exec(content);
   while (sM !== null) {
@@ -88,10 +86,7 @@ function parseStreamText(content: string): string[] {
 }
 
 /**
- * Mengekstrak payload gambar atau teks dari berkas PDF untuk dikirim ke parser/penyedia AI.
- * Jika berkas PDF adalah hasil cetak/scan yang memuat gambar JPEG, ekstrak gambar terbesarnya
- * agar dapat dibaca oleh AI Vision.
- * Jika berupa dokumen teks/vektor, ekstrak teksnya untuk dianalisis parser deterministik atau LLM.
+ * Mengekstrak gambar JPEG terbesar (untuk PDF scan/cetak) atau teks dari PDF.
  */
 export async function extractPayloadFromPdf(
   pdfBytes: Uint8Array,
@@ -112,7 +107,6 @@ export async function extractPayloadFromPdf(
       const subtype = obj.dict.get(PDFName.of('Subtype'))?.toString();
       const filter = obj.dict.get(PDFName.of('Filter'))?.toString();
 
-      // Cek apakah ada objek gambar JPEG (pilih yang berukuran terbesar)
       if (subtype === '/Image' && filter === '/DCTDecode') {
         const contents = obj.getContents();
         if (contents.length > 500 && contents.length > largestImageBytes) {
@@ -124,7 +118,6 @@ export async function extractPayloadFromPdf(
         }
       }
 
-      // Cek stream teks
       if (filter === '/FlateDecode') {
         try {
           const raw = obj.getContents();
@@ -134,7 +127,7 @@ export async function extractPayloadFromPdf(
             textPieces.push(...extracted);
           }
         } catch {
-          // Abaikan stream non-zlib atau stream gambar Flate
+          // Lewati stream Flate gambar atau data non-teks yang gagal didekompresi.
         }
       } else if (!filter) {
         try {
@@ -144,7 +137,7 @@ export async function extractPayloadFromPdf(
             textPieces.push(...extracted);
           }
         } catch {
-          // Abaikan
+          // Lewati stream yang tidak dapat dibaca sebagai teks.
         }
       }
     }

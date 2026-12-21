@@ -134,14 +134,8 @@ interface SerializedKitchenRecord {
 }
 
 /**
- * Penyimpanan buku kas terisolasi per dapur untuk mode demo/uji dan operasi layanan server.
- * Menegakkan seluruh invarian database di lapisan layanan:
- * 1. Isolasi per `kitchenId` (tidak pernah mencampur atau menjumlahkan lintas dapur).
- * 2. Penolakan tulis pada periode terkunci (`periodStatus === 'locked'`).
- * 3. Keunikan `(kitchenId, referenceNo, kind)` untuk transaksi yang bukan `void`.
- * 4. Pembuatan, pembaruan, dan pembatalan (`void`) pasangan `admin_fee` secara atomik.
- * 5. Optimistic locking melalui kolom `version`.
- * 6. Pencatatan `audit_logs` append-only untuk setiap aksi.
+ * Store buku kas terisolasi per dapur (demo/uji) yang menegakkan lock periode,
+ * keunikan `(kitchenId, referenceNo, kind)`, atomicity `admin_fee`, optimistic lock, dan audit log.
  */
 export class LedgerServiceStore {
   private readonly states = new Map<string, KitchenLedgerState>();
@@ -690,7 +684,7 @@ export class LedgerServiceStore {
       );
     }
 
-    // Validasi keunikan (kitchen_id, reference_no, kind) sebelum menulis apa pun (atomik)
+    // Validasi keunikan (kitchen_id, reference_no, kind) sebelum mutasi state agar atomik.
     this.assertUniqueReference(st, refNo, input.kind);
     if (input.kind === 'outgoing' && input.includeAdminFee) {
       this.assertUniqueReference(st, refNo, 'admin_fee');
@@ -757,7 +751,6 @@ export class LedgerServiceStore {
       createdIds.push(feeId);
     }
 
-    // Komit atomik ke daftar transaksi & catat di audit_logs
     const nowIso = new Date().toISOString();
     for (const entry of newEntries) {
       st.entries.push(entry);
@@ -1045,7 +1038,6 @@ export class LedgerServiceStore {
   ): Omit<DemoKitchen, 'entries'> & { summary: PeriodBalanceSummary } {
     const st = this.getKitchenStateOrThrow(kitchenId);
 
-    // Validasi keunikan kode dapur
     const normalizedCode = input.code.trim().toUpperCase();
     for (const [otherId, otherState] of this.states.entries()) {
       if (

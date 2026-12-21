@@ -44,9 +44,7 @@ function formatIsoDate(rawDate: string): string {
 }
 
 /**
- * Mendeteksi apakah berkas PDF merupakan laporan tabel transaksi banyak
- * (misalnya Laporan Status Transaksi BNI Direct)
- * dan mengekstrak seluruh baris transaksinya secara deterministik 100%.
+ * Mendeteksi dan memparse laporan tabel multi-transaksi (seperti BNI Direct) secara deterministik.
  */
 export async function detectAndParseMultiTrxPdf(
   pdfBytes: Uint8Array,
@@ -68,7 +66,6 @@ export async function detectAndParseMultiTrxPdf(
         continue;
       }
 
-      // Ekstrak token teks PDF (mendukung string literal (...) Tj dan hex <...> Tj)
       const tokens: string[] = [];
       const literalMatches = [...text.matchAll(/\((.*?)\)\s*Tj/g)];
       const hexMatches = [...text.matchAll(/<([0-9a-fA-F\s]+)>\s*Tj/g)];
@@ -89,7 +86,7 @@ export async function detectAndParseMultiTrxPdf(
               const s = Buffer.from(cleanHex, 'hex').toString('utf8').trim();
               if (s) tokens.push(s);
             } catch {
-              // ignore decoding error
+              // Skip invalid hex-encoded PDF text tokens.
             }
           }
         }
@@ -112,7 +109,6 @@ export async function detectAndParseMultiTrxPdf(
         const tok = tokens[i];
         if (!tok) continue;
 
-        // Nomor referensi transaksi (16-24 digit angka)
         if (/^\d{16,24}$/.test(tok)) {
           const refNo = tok;
           let amount = 0n;
@@ -145,7 +141,6 @@ export async function detectAndParseMultiTrxPdf(
             j++;
           }
 
-          // Cari status transaksi ('Berhasil', 'Ditolak', 'Gagal', dll.)
           let statusToken = '';
           let statusIdx = -1;
           for (let k = i; k < j; k++) {
@@ -157,12 +152,11 @@ export async function detectAndParseMultiTrxPdf(
             }
           }
 
-          // Transaksi yang ditolak/gagal oleh bank tidak didebit dari rekening kas (bukan pengeluaran riil)
+          // Transaksi gagal/ditolak tidak didebit dari rekening kas.
           if (statusToken === 'Ditolak' || statusToken === 'Gagal') {
             continue;
           }
 
-          // Cari nama penerima, rekening tujuan, dan bank di antara status dan 'Web'
           let recipientName = '';
           let recipientBank = '';
           let recipientAccount = '';
@@ -172,7 +166,6 @@ export async function detectAndParseMultiTrxPdf(
             const bankTokens: string[] = [];
             let readingBank = isOnline;
 
-            // Jika status 'Berhasil Dijalankan', mulai setelah kata 'Dijalankan'
             const startK =
               tokens[statusIdx + 1] === 'Dijalankan' ? statusIdx + 2 : statusIdx + 1;
 
@@ -225,7 +218,6 @@ export async function detectAndParseMultiTrxPdf(
               bankTokens.join(' ').trim() || (isOnline ? 'BANK LAIN' : 'BNI');
           }
 
-          // Dukungan khusus payroll massal (In House Payroll)
           if (service.includes('Payroll') && !recipientName) {
             recipientName = 'Rekening Masing-Masing Karyawan/Relawan';
             recipientBank = 'BNI';

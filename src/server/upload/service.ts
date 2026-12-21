@@ -155,7 +155,7 @@ export class UploadServiceStore {
         }
       }
     } catch {
-      // Abaikan jika belum ada atau gagal dibaca
+      // Cache file demo bersifat opsional jika belum ada atau gagal dibaca.
     }
   }
 
@@ -176,7 +176,7 @@ export class UploadServiceStore {
         'utf-8',
       );
     } catch {
-      // Abaikan jika tidak dapat menulis ke disk
+      // Persistensi cache demo ke disk bersifat best-effort.
     }
   }
 
@@ -328,7 +328,6 @@ export class UploadServiceStore {
     statusFilter: 'all' | 'reviewable' | 'parsed' | 'needs_manual' | 'posted' = 'all',
   ): UploadRecord[] {
     this.syncFromDisk();
-    // Pastikan dapur valid
     this.ledgerStore.getKitchenLedger(kitchenId);
 
     const items: UploadRecord[] = [];
@@ -424,7 +423,7 @@ export class UploadServiceStore {
       }
       fs.writeFileSync(safePath, Buffer.from(bytes));
     } catch {
-      // Abaikan jika tidak dapat menulis ke disk
+      // Persistensi cache demo ke disk bersifat best-effort.
     }
   }
 
@@ -444,7 +443,7 @@ export class UploadServiceStore {
         return arr;
       }
     } catch {
-      // Abaikan jika tidak dapat membaca berkas
+      // Cache disk tidak wajib; pemanggil akan membuat ulang bila tidak tersedia.
     }
     return undefined;
   }
@@ -483,13 +482,8 @@ export class UploadServiceStore {
   }
 
   /**
-   * Memproses unggahan kumpulan berkas (maks 20 berkas per batch) untuk satu dapur:
-   * 1. Validasi magic bytes, ukuran, batas halaman/piksel, rotasi orientasi, dan buang EXIF.
-   * 2. Deteksi duplikat SHA-256 dalam dapur yang sama (PRD E6).
-   * 3. Pemeriksaan batas biaya (`extractLimiter` & `EXTRACTION_DAILY_LIMIT`) dan `EXTRACTION_MODE`.
-   * 4. Panggilan `aiExtract` (satu pintu keluar), pemeriksaan konsistensi (`checks.ts`),
-   *    usulan dapur dari rekening pengirim (FR-F3.4), dan usulan deskripsi dari `counterparty_rules` (FR-F4.2).
-   * 5. Log HANYA metadata (SECURITY.md S-12).
+   * Memproses batch unggahan (maks 20 berkas): validasi, dedup SHA-256, batas biaya,
+   * ekstraksi, pemeriksaan konsistensi, serta logging metadata saja (S-12).
    */
   public async processBatchUpload(
     kitchenId: string,
@@ -543,7 +537,7 @@ export class UploadServiceStore {
         }
       }
 
-      // Simpan byte yang sudah dinormalisasi (tanpa EXIF) di memori/Storage privat
+      // Byte tersimpan sudah dinormalisasi tanpa metadata EXIF.
       this.saveFileBytes(
         normalized.storagePath,
         new Uint8Array(normalized.bytes),
@@ -565,7 +559,7 @@ export class UploadServiceStore {
         parserUsed = 'rate_limited';
         fallbackReason = `Batas ekstraksi harian dapur (${env.EXTRACTION_DAILY_LIMIT} berkas/hari) telah tercapai. Silakan isi formulir secara manual.`;
       } else {
-        // 0. Cek apakah dokumen merupakan laporan transaksi banyak (misal BNI Direct PDF)
+        // Periksa apakah PDF merupakan laporan tabel multi-transaksi sebelum parser tunggal.
         if (normalized.mediaType === 'application/pdf') {
           try {
             const multiRows = await detectAndParseMultiTrxPdf(normalized.bytes);
@@ -632,7 +626,6 @@ export class UploadServiceStore {
           }
         }
 
-        // 1. Ekstraksi deterministik lokal jika berkas PDF memuat teks transaksi
         if (normalized.mediaType === 'application/pdf') {
           try {
             const pdfPayload = await extractPayloadFromPdf(normalized.bytes);
@@ -649,7 +642,6 @@ export class UploadServiceStore {
           }
         }
 
-        // 2. Jika belum terbaca, panggil aiExtract
         if (!extracted || !extracted.txDate || !extracted.amount) {
           const rateCheck = await extractLimiter.limit(`extract:${actorId}`);
           if (!rateCheck.success) {
@@ -763,7 +755,7 @@ export class UploadServiceStore {
       this.uploads.set(uploadId, record);
       results.push(record);
 
-      // SECURITY.md S-12: Log HANYA metadata, tanpa nomor rekening, tanpa nominal, tanpa rawText!
+      // Log metadata saja: tanpa nomor rekening, nominal, atau rawText (SECURITY.md S-12).
       logger.info(
         {
           uploadId,

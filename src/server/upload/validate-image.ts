@@ -53,13 +53,8 @@ export function sniffImageMagicBytes(b: Uint8Array): 'jpeg' | 'png' | null {
 }
 
 /**
- * Memvalidasi dan menormalisasi byte gambar bukti transfer (JPG/PNG):
- * 1. Ukuran > 0 dan <= 10 MB (`413` bila melebihi batas).
- * 2. Menolak HEIC dengan pesan jelas (PRD E21) dan format lain seperti GIF/SVG/WebP (`415`).
- * 3. Memeriksa batas piksel <= 25.000.000 (`422` bila melebihi batas — anti decompression bomb).
- * 4. Menerapkan orientasi EXIF (`.rotate()`), membuang seluruh metadata EXIF/GPS (PRD E22 & S-08),
- *    dan mengubah ukuran ke maksimal 2000x2000 piksel tanpa memperbesar gambar kecil.
- * 5. Menghitung SHA-256 dan menghasilkan path Storage acak `<kitchenId>/<uuid>.jpg|png` (S-03).
+ * Validasi dan normalisasi JPG/PNG (maks 10 MB, tolak HEIC/format lain, <= 25 MP),
+ * buang metadata EXIF/GPS lewat `.rotate()`, resize <= 2000px, dan hasilkan path acak (S-03, S-08, E21, E22).
  */
 export async function validateAndNormalizeImageBytes(
   bytes: Uint8Array,

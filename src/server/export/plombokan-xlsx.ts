@@ -156,7 +156,6 @@ export async function createSanitizedPlombokanTemplate(
         : { font: FONT_REGULAR },
   }));
 
-  // Tiga baris judul (A1:K1, A2:K2, A3:K3)
   const titles = [
     'YAYASAN CONTOH SINTETIS',
     'PEMBUKUAN UMUM DAPUR CONTOH (PJ NAMA CONTOH)',
@@ -174,7 +173,6 @@ export async function createSanitizedPlombokanTemplate(
     }
   }
 
-  // Baris 5: Header kolom A5:K5
   const headerRow = ws.getRow(5);
   for (let c = 1; c <= 11; c += 1) {
     const cell = headerRow.getCell(c);
@@ -219,7 +217,6 @@ export async function exportPlombokanXlsx(
     }
   });
 
-  // 1. Isi tiga baris judul (A1:K1, A2:K2, A3:K3)
   const titleLines = [
     asExcelSafeString(input.organizationName).toUpperCase(),
     `PEMBUKUAN UMUM ${asExcelSafeString(input.kitchenName).toUpperCase()} (PJ ${asExcelSafeString(input.pjName).toUpperCase()})`,
@@ -236,7 +233,6 @@ export async function exportPlombokanXlsx(
     }
   }
 
-  // 2. Pastikan baris 5 adalah header berlatar kuning dan bergaris tipis
   const headerRow = ws.getRow(5);
   for (let c = 1; c <= 11; c += 1) {
     const cell = headerRow.getCell(c);
@@ -250,14 +246,13 @@ export async function exportPlombokanXlsx(
     }
   }
 
-  // 3. Hitung buku kas dari transaksi yang berstatus 'posted'
   const postedEntries = input.entries.filter((e) => e.status === 'posted');
   const { rows: computedRows, summary } = computePeriodLedger(
     input.openingBalance,
     postedEntries,
   );
 
-  // 4. Baris 6 (NO = 1): PERPINDAHAN SALDO <BULAN SEBELUMNYA>
+  // Baris 6 (NO = 1) reserved for opening balance carry-over matching source template.
   const row6 = ws.getRow(6);
   row6.getCell(1).value = 1;
   row6.getCell(2).value = new Date(Date.UTC(input.year, input.month - 1, 1));
@@ -275,7 +270,7 @@ export async function exportPlombokanXlsx(
   row6.getCell(7).numFmt = PLOMBOKAN_RUPIAH_NUM_FMT;
   row6.getCell(8).value = null;
   row6.getCell(8).numFmt = PLOMBOKAN_RUPIAH_NUM_FMT;
-  // Satu-satunya kolom rumus adalah kolom I (TOTAL)
+  // Rumus hanya dipakai di kolom I (TOTAL).
   row6.getCell(9).value = {
     formula: 'G6',
     result: Number(input.openingBalance),
@@ -290,7 +285,6 @@ export async function exportPlombokanXlsx(
     cell.border = THIN_BORDER;
   }
 
-  // 5. Baris 7..N (NO = 2..): Transaksi buku kas
   let currentExcelRow = 6;
   for (let idx = 0; idx < computedRows.length; idx += 1) {
     const item = computedRows[idx]!;
@@ -305,12 +299,12 @@ export async function exportPlombokanXlsx(
           ? item.counterpartyName
           : (item.counterpartyAccount ?? '');
 
-    row.getCell(1).value = idx + 2; // NO (dimulai dari 2 setelah PERPINDAHAN SALDO)
+    row.getCell(1).value = idx + 2;
     row.getCell(2).value = parseIsoDateUtc(item.txDate);
     row.getCell(2).numFmt = PLOMBOKAN_DATE_NUM_FMT;
     row.getCell(2).alignment = { horizontal: 'left' };
 
-    // Seluruh nilai teks pengguna ditulis sebagai string polos (SECURITY.md S-13)
+    // Tulis nilai teks pengguna sebagai string polos (SECURITY.md S-13).
     const refCell = row.getCell(3);
     refCell.value = asExcelSafeString(item.referenceNo);
     refCell.numFmt = '@';
@@ -336,7 +330,7 @@ export async function exportPlombokanXlsx(
     creditCell.value = item.credit > 0n ? Number(item.credit) : null;
     creditCell.numFmt = PLOMBOKAN_RUPIAH_NUM_FMT;
 
-    // Rumus berantai persis seperti berkas sumber: =IF(G7=H7,"",I6+G7-H7)
+    // Rumus berantai mengikuti berkas sumber: =IF(G7=H7,"",I6+G7-H7)
     const totalCell = row.getCell(9);
     totalCell.value = {
       formula: `IF(G${currentExcelRow}=H${currentExcelRow},"",I${prevExcelRow}+G${currentExcelRow}-H${currentExcelRow})`,
@@ -363,7 +357,6 @@ export async function exportPlombokanXlsx(
   const lastDataRowNumber = currentExcelRow;
   const sisaUangRowNumber = lastDataRowNumber + 1;
 
-  // 6. Baris SISA UANG (A<sisa>:H<sisa> digabung, kuning, bold; I<sisa> rumus =I<lastDataRow>)
   const sisaRow = ws.getRow(sisaUangRowNumber);
   sisaRow.getCell(1).value = 'SISA UANG';
   ws.mergeCells(sisaUangRowNumber, 1, sisaUangRowNumber, 8);
@@ -390,7 +383,7 @@ export async function exportPlombokanXlsx(
     cell.border = THIN_BORDER;
   }
 
-  // 7. Catatan kaki biaya admin & legenda sesuai berkas sumber (baris sisaUangRow + 3..6)
+  // Catatan kaki mengikuti tata letak berkas sumber (baris sisaUangRow + 3..6).
   const adminFeeFormatted = (input.adminFeeDefault ?? 6_500n)
     .toString()
     .replace(/\B(?=(\d{3})+(?!\d))/g, '.');

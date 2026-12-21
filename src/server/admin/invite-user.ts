@@ -3,19 +3,8 @@ import { createAdminClient } from '@/server/supabase/admin';
 import { HttpError } from '@/server/http/errors';
 
 /**
- * ============================================================================
- * Modul Undangan Pengguna oleh Admin (PRD FR-F1.3 & SECURITY.md S-01, S-04)
- * ============================================================================
- *
- * Catatan Alasan Penggunaan Service Role:
- * 1. Pendaftaran publik telah ditutup secara permanen (FR-F1.3). Pengguna baru hanya
- *    dapat bergabung ke sistem jika diundang atau dibuat oleh Administrator.
- * 2. API `auth.admin.inviteUserByEmail` memerlukan wewenang Service Role Supabase
- *    karena berjalan tanpa kredensial awal dari pengguna yang diundang.
- * 3. Modul ini secara ketat dibatasi di server (`server-only`) dan hanya boleh
- *    dieksekusi dari alur yang telah memverifikasi peran pemanggil sebagai `admin`.
- * 4. Pengguna yang diundang akan menerima surel berisikan tautan token aman sekali
- *    pakai untuk menetapkan kata sandi mereka sendiri (minimal 12 karakter).
+ * Service-role only: pendaftaran publik ditutup (FR-F1.3) dan `auth.admin.inviteUserByEmail`
+ * wajib dijalankan dari alur server yang telah memverifikasi peran `admin`.
  */
 
 export interface InviteUserResult {
@@ -46,7 +35,6 @@ export async function inviteUserByEmail(
   );
 
   if (error) {
-    // Tangani jika pengguna sudah terdaftar sebelumnya
     if (error.message?.includes('already been registered') || error.message?.includes('already exists')) {
       throw new HttpError(409, `Pengguna dengan email ${cleanEmail} sudah terdaftar di sistem.`);
     }

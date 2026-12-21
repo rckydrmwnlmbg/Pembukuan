@@ -16,10 +16,7 @@ const COMMON_WEAK_PASSWORDS = new Set([
 ]);
 
 /**
- * Validasi kekuatan kata sandi (PRD FR-F1.3 & SECURITY.md S-04):
- * 1. Minimal 12 karakter.
- * 2. Menolak kata sandi umum atau sekuensial sederhana.
- * 3. Menolak karakter berulang identik (misal "aaaaaaaaaaaa").
+ * Validasi kekuatan kata sandi (min 12 karakter, non-umum, non-berulang, non-sekuensial; PRD FR-F1.3, S-04).
  */
 export function validatePassword(password: string): {
   valid: boolean;
@@ -38,7 +35,6 @@ export function validatePassword(password: string): {
 
   const normalized = password.toLowerCase().trim();
 
-  // 1. Cek kata sandi umum terlarang
   if (COMMON_WEAK_PASSWORDS.has(normalized)) {
     return {
       valid: false,
@@ -46,7 +42,6 @@ export function validatePassword(password: string): {
     };
   }
 
-  // 2. Cek karakter berulang seluruhnya (misal: "aaaaaaaaaaaa" atau "111111111111")
   if (/^(.)\1+$/.test(password)) {
     return {
       valid: false,
@@ -54,7 +49,6 @@ export function validatePassword(password: string): {
     };
   }
 
-  // 3. Cek sekuens sederhana angka atau huruf (misal: 123456789012, abcdefghijkl)
   if ('01234567890123456789'.includes(normalized) || 'abcdefghijklmnopqrstuvwxyz'.includes(normalized)) {
     return {
       valid: false,
@@ -62,7 +56,6 @@ export function validatePassword(password: string): {
     };
   }
 
-  // 4. Pastikan memiliki setidaknya kombinasi huruf dan angka/simbol
   const hasLetter = /[a-zA-Z]/.test(password);
   const hasDigitOrSymbol = /[\d\W_]/.test(password);
   if (!hasLetter || !hasDigitOrSymbol) {
