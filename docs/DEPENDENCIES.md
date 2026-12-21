@@ -12,7 +12,7 @@
 
 | Paket | Versi Terkunci | Alasan & Kegunaan | Rujukan Dokumen |
 |---|---|---|---|
-| `next` | `16.4.3` | Framework aplikasi (App Router, Server Components, Route Handlers, Middleware, `next/font/google`). Bebas dari CVE-2025-29927 | `TECH-STACK.md` §2, `SECURITY.md` S-01 |
+| `next` | `16.5.3` | Framework aplikasi (App Router, Server Components, Route Handlers, Middleware, `next/font/google`). Bebas dari CVE-2025-29927; dinaikkan dari `16.4.3` ke `16.5.3` pada 22 Des 2026 untuk menutup 7 advisory moderat | `TECH-STACK.md` §2, `SECURITY.md` S-01, S-11 |
 | `react` | `19.3.1` | Pustaka UI inti untuk komponen server dan klien | `TECH-STACK.md` §2 |
 | `react-dom` | `19.3.1` | Renderer DOM untuk React | `TECH-STACK.md` §2 |
 | `server-only` | `0.0.1` | Penjaga waktu-build agar modul `src/server/**` gagal di-build bila tak sengaja diimpor dari kode klien | `AGENTS.md` §5, `SECURITY.md` S-04 |
@@ -56,3 +56,10 @@
 | `@playwright/test` | `1.64.1` | Kerangka uji E2E dan tangkapan layar penerimaan visual 1440/1024/390 (`npm run test:e2e`) |
 | `@axe-core/playwright` | `4.14.0` | Pengujian aksesibilitas WCAG AA otomatis pada Playwright (`SKILLS.md` §6) |
 | `tsx` | `4.23.15` | Eksekutor TypeScript untuk skrip `npm run seed:demo` |
+
+---
+
+## 3. Catatan Advisory Transitif
+
+- `unzipper <= 0.12.4` (**High**, Zip Slip, transitif dari `exceljs@4.4.0`): tidak diturunkan dengan `npm audit fix --force` karena akan memaksa downgrade breaking ke `exceljs@1.7.0`. Mitigasi sementara: Kasdapur tidak mengekstrak arsip ZIP/XLSX dari input pengguna (hanya menulis ekspor `.xlsx` dari template tepercaya internal di repositori). Pantau rilis `exceljs` terbaru untuk pembaruan permanen.
+- `uuid < 11.1.1` (**Moderate**, transitif dari `exceljs@4.4.0`): tidak dipakai langsung oleh Kasdapur (UUID selalu menggunakan `crypto.randomUUID()` bawaan Node.js).
