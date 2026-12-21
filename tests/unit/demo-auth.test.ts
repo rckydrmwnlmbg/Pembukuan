@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { requireUser } from '@/server/auth/require-user';
 import { requireKitchenRole } from '@/server/auth/require-kitchen-role';
 import {
@@ -8,6 +8,11 @@ import {
   verifyMfaAction,
 } from '@/server/auth/actions';
 import { HttpError } from '@/server/http/errors';
+import {
+  InMemorySlidingWindowLimiter,
+  loginLimiter,
+  mfaLimiter,
+} from '@/server/security/rate-limit';
 
 // Mock cookies dari next/headers
 const mockCookiesStore = new Map<string, { value: string; options?: Record<string, unknown> }>();
@@ -26,6 +31,21 @@ vi.mock('next/headers', () => ({
 }));
 
 describe('Autentikasi Mode Demo & Supabase Auth', () => {
+  beforeEach(() => {
+    vi.stubEnv('NEXT_PUBLIC_DEMO', 'true');
+    vi.stubEnv('APP_ENV', 'demo');
+    mockCookiesStore.clear();
+    if (loginLimiter instanceof InMemorySlidingWindowLimiter) {
+      loginLimiter.resetAll();
+    }
+    if (mfaLimiter instanceof InMemorySlidingWindowLimiter) {
+      mfaLimiter.resetAll();
+    }
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
   it('berhasil login dan mendapatkan sesi demo saat cookie kasdapur_session=authenticated', async () => {
     mockCookiesStore.set('kasdapur_session', { value: 'authenticated' });
 

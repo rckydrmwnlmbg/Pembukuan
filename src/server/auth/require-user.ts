@@ -2,7 +2,7 @@ import 'server-only';
 import { redirect } from 'next/navigation';
 import { cookies } from 'next/headers';
 import { createClient } from '@/server/supabase/server';
-import { getEnv } from '@/server/env';
+import { isDemoModeEnabled } from '@/server/env';
 import { HttpError } from '@/server/http/errors';
 
 export interface RequireUserOptions {
@@ -28,21 +28,9 @@ export async function requireUser(options: RequireUserOptions = {}) {
     demoSession = undefined;
   }
 
-  let env;
-  try {
-    env = getEnv();
-  } catch {
-    env = {
-      NEXT_PUBLIC_DEMO: 'true',
-      APP_ENV: 'demo',
-    };
-  }
+  const isDemoAllowed = isDemoModeEnabled();
 
-  const isDemoForbidden =
-    env.NEXT_PUBLIC_DEMO === 'false' && env.APP_ENV === 'production';
-  const isDemoAllowed = !isDemoForbidden;
-
-  // 1. Pemeriksaan sesi Supabase Auth nyata terlebih dahulu (prioritas utama)
+  // Prioritaskan sesi Supabase Auth nyata.
   let supabase;
   try {
     supabase = await createClient();
@@ -51,15 +39,27 @@ export async function requireUser(options: RequireUserOptions = {}) {
   }
 
   if (supabase) {
-    const {
-      data: { user },
-      error,
-    } = await supabase.auth.getUser();
+    let user = null;
+    let userError: unknown = null;
+    let aalLevel: string | null | undefined = null;
 
-    if (!error && user) {
-      const { data: aal } =
-        await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
-      if (aal?.currentLevel !== 'aal2') {
+    try {
+      const { data, error } = await supabase.auth.getUser();
+      user = data?.user ?? null;
+      userError = error;
+
+      if (!userError && user) {
+        const { data: aal } =
+          await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+        aalLevel = aal?.currentLevel;
+      }
+    } catch {
+      user = null;
+      userError = new Error('auth_service_unavailable');
+    }
+
+    if (!userError && user) {
+      if (aalLevel !== 'aal2') {
         if (!redirectOnFailure) {
           throw new HttpError(
             403,
@@ -73,7 +73,7 @@ export async function requireUser(options: RequireUserOptions = {}) {
     }
   }
 
-  // 2. Jika tidak ada sesi Supabase Auth nyata, periksa sesi demo lokal (jika diizinkan)
+  // Fallback ke sesi demo lokal hanya jika mode demo aktif secara eksplisit.
   if (isDemoAllowed && demoSession === 'authenticated') {
     let supabaseClient;
     try {
@@ -121,7 +121,6 @@ export async function requireUser(options: RequireUserOptions = {}) {
     };
   }
 
-  // 3. Tidak ada sesi yang valid
   if (!redirectOnFailure) {
     throw new HttpError(
       401,

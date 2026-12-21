@@ -4,40 +4,39 @@ import { UpdateKitchenSettingsBodySchema } from '@/lib/schemas/kitchen-settings'
 import { defaultLedgerStore } from '@/server/ledger/service';
 import { getKitchenLedger as getSupabaseKitchenLedger } from '@/server/ledger/supabase-ledger';
 import { HttpError } from '@/server/http/errors';
+import { isDemoModeEnabled } from '@/server/env';
+import { encryptField, hashForLookup, extractLast4Digits } from '@/server/crypto/field';
 
+const DEMO_USER_ID = '00000000-0000-4000-8000-000000000001';
 const EmptyQuerySchema = z.object({}).strict();
 
 export const GET = kitchenRoute(
   ['admin', 'maker', 'approver', 'viewer'],
   EmptyQuerySchema,
   async ({ supabase, user, kitchenId }) => {
-    // 1. Coba ambil dari Supabase nyata
-    if (supabase && user.id !== '00000000-0000-4000-8000-000000000001') {
-      try {
-        const { kitchen } = await getSupabaseKitchenLedger(supabase, kitchenId);
-        return Response.json({
-          id: kitchen.id,
-          name: kitchen.name,
-          code: kitchen.code,
-          pjName: kitchen.pjName,
-          bankCode: kitchen.bankCode,
-          accountNoLast4: kitchen.accountNoLast4,
-          adminFeeDefault: kitchen.adminFeeDefault.toString(),
-          openingBalance: kitchen.openingBalance.toString(),
-          periodId: kitchen.periodId,
-          year: kitchen.year,
-          month: kitchen.month,
-          periodStatus: kitchen.periodStatus,
-          nextPeriodOpeningBalance: null,
-          pendingDraftCount: kitchen.pendingDraftCount,
-          needsManualCount: kitchen.needsManualCount,
-        });
-      } catch {
-        // Fallback
-      }
+    const isDemoUser = isDemoModeEnabled() && user.id === DEMO_USER_ID;
+
+    if (!isDemoUser) {
+      const { kitchen } = await getSupabaseKitchenLedger(supabase, kitchenId);
+      return Response.json({
+        id: kitchen.id,
+        name: kitchen.name,
+        code: kitchen.code,
+        pjName: kitchen.pjName,
+        bankCode: kitchen.bankCode,
+        accountNoLast4: kitchen.accountNoLast4,
+        adminFeeDefault: kitchen.adminFeeDefault.toString(),
+        openingBalance: kitchen.openingBalance.toString(),
+        periodId: kitchen.periodId,
+        year: kitchen.year,
+        month: kitchen.month,
+        periodStatus: kitchen.periodStatus,
+        nextPeriodOpeningBalance: null,
+        pendingDraftCount: kitchen.pendingDraftCount,
+        needsManualCount: kitchen.needsManualCount,
+      });
     }
 
-    // 2. Fallback in-memory
     const kitchen = defaultLedgerStore.getKitchen(kitchenId);
 
     return Response.json({
@@ -67,43 +66,89 @@ export const PATCH = kitchenRoute(
   ['admin'],
   UpdateKitchenSettingsBodySchema,
   async ({ supabase, user, kitchenId, input }) => {
-    // 1. Coba update ke Supabase jika terhubung
-    if (supabase && user.id !== '00000000-0000-4000-8000-000000000001') {
-      try {
-        const updates: Record<string, unknown> = {};
-        if (input.name) updates.name = input.name.trim();
-        if (input.code) updates.code = input.code.trim().toUpperCase();
-        if (input.pjName) updates.pj_name = input.pjName.trim();
-        if (input.adminFeeDefault) updates.admin_fee_default = Number(input.adminFeeDefault);
+    const isDemoUser = isDemoModeEnabled() && user.id === DEMO_USER_ID;
 
-        if (Object.keys(updates).length > 0) {
-          await supabase.from('kitchens').update(updates).eq('id', kitchenId);
+    if (!isDemoUser) {
+      const safeAfter: Record<string, unknown> = {};
+
+      const updates: Record<string, unknown> = {};
+      if (input.name) {
+        updates.name = input.name.trim();
+        safeAfter.name = updates.name;
+      }
+      if (input.code) {
+        updates.code = input.code.trim().toUpperCase();
+        safeAfter.code = updates.code;
+      }
+      if (input.pjName) {
+        updates.pj_name = input.pjName.trim();
+        safeAfter.pjName = updates.pj_name;
+      }
+      if (input.adminFeeDefault !== undefined) {
+        updates.admin_fee_default = input.adminFeeDefault.toString();
+        safeAfter.adminFeeDefault = input.adminFeeDefault.toString();
+      }
+
+      if (Object.keys(updates).length > 0) {
+        const { error: kitchenErr } = await supabase
+          .from('kitchens')
+          .update(updates)
+          .eq('id', kitchenId);
+        if (kitchenErr) {
+          throw new HttpError(500, `Gagal memperbarui profil dapur: ${kitchenErr.message}`);
+        }
+      }
+
+      const bankUpdates: Record<string, unknown> = {};
+      if (input.bankCode) {
+        bankUpdates.bank_code = input.bankCode.trim().toUpperCase();
+        safeAfter.bankCode = bankUpdates.bank_code;
+      }
+      if (input.accountNo && !input.accountNo.startsWith('99908800')) {
+        const last4 = extractLast4Digits(input.accountNo);
+        bankUpdates.account_no_enc = encryptField(input.accountNo);
+        bankUpdates.account_no_hash = hashForLookup(input.accountNo);
+        bankUpdates.account_no_last4 = last4;
+        safeAfter.accountNoLast4 = last4;
+      }
+
+      if (Object.keys(bankUpdates).length > 0) {
+        const { error: bankErr } = await supabase
+          .from('bank_accounts')
+          .update(bankUpdates)
+          .eq('kitchen_id', kitchenId);
+        if (bankErr) {
+          throw new HttpError(500, `Gagal memperbarui rekening bank dapur: ${bankErr.message}`);
+        }
+      }
+
+      if (
+        input.year !== undefined ||
+        input.month !== undefined ||
+        input.initialOpeningBalance !== undefined
+      ) {
+        const { data: openPeriod, error: openPeriodErr } = await supabase
+          .from('periods')
+          .select('id, year, month')
+          .eq('kitchen_id', kitchenId)
+          .eq('status', 'open')
+          .order('year', { ascending: false })
+          .order('month', { ascending: false })
+          .limit(1)
+          .maybeSingle();
+
+        if (openPeriodErr) {
+          throw new HttpError(500, `Gagal memuat periode aktif: ${openPeriodErr.message}`);
         }
 
-        if (input.bankCode) {
-          await supabase
-            .from('bank_accounts')
-            .update({ bank_code: input.bankCode.trim().toUpperCase() })
-            .eq('kitchen_id', kitchenId);
-        }
+        if (openPeriod) {
+          const periodUpdates: Record<string, unknown> = {};
 
-        // Perbarui tahun & bulan periode jika disertakan dan periode masih open
-        if (input.year !== undefined || input.month !== undefined) {
-          const { data: openPeriod } = await supabase
-            .from('periods')
-            .select('id, year, month')
-            .eq('kitchen_id', kitchenId)
-            .eq('status', 'open')
-            .order('year', { ascending: false })
-            .order('month', { ascending: false })
-            .limit(1)
-            .maybeSingle();
-
-          if (openPeriod) {
+          if (input.year !== undefined || input.month !== undefined) {
             const targetYear = input.year ?? openPeriod.year;
             const targetMonth = input.month ?? openPeriod.month;
 
-            const { data: conflictPeriod } = await supabase
+            const { data: conflictPeriod, error: conflictErr } = await supabase
               .from('periods')
               .select('id')
               .eq('kitchen_id', kitchenId)
@@ -112,6 +157,10 @@ export const PATCH = kitchenRoute(
               .neq('id', openPeriod.id)
               .maybeSingle();
 
+            if (conflictErr) {
+              throw new HttpError(500, `Gagal memeriksa konflik periode: ${conflictErr.message}`);
+            }
+
             if (conflictPeriod) {
               throw new HttpError(
                 409,
@@ -119,56 +168,69 @@ export const PATCH = kitchenRoute(
               );
             }
 
-            await supabase
+            periodUpdates.year = targetYear;
+            periodUpdates.month = targetMonth;
+            safeAfter.year = targetYear;
+            safeAfter.month = targetMonth;
+          }
+
+          if (input.initialOpeningBalance !== undefined) {
+            const balanceBig = BigInt(input.initialOpeningBalance);
+            if (balanceBig < 0n) {
+              throw new HttpError(400, 'Saldo awal tidak valid.');
+            }
+            periodUpdates.opening_balance = balanceBig.toString();
+            safeAfter.openingBalance = balanceBig.toString();
+          }
+
+          if (Object.keys(periodUpdates).length > 0) {
+            const { error: periodErr } = await supabase
               .from('periods')
-              .update({ year: targetYear, month: targetMonth })
+              .update(periodUpdates)
               .eq('id', openPeriod.id);
+
+            if (periodErr) {
+              throw new HttpError(
+                500,
+                `Gagal memperbarui periode aktif di Supabase: ${periodErr.message}`,
+              );
+            }
+            safeAfter.periodId = openPeriod.id;
           }
         }
-
-        // Perbarui saldo awal pada periode aktif di Supabase jika disertakan
-        if (input.initialOpeningBalance !== undefined) {
-          const balanceBig = BigInt(input.initialOpeningBalance);
-          if (balanceBig < 0n || balanceBig > BigInt(Number.MAX_SAFE_INTEGER)) {
-            throw new HttpError(400, 'Saldo awal tidak valid.');
-          }
-
-          const { error: periodErr } = await supabase
-            .from('periods')
-            .update({ opening_balance: Number(balanceBig) })
-            .eq('kitchen_id', kitchenId)
-            .eq('status', 'open');
-
-          if (periodErr) {
-            throw new HttpError(
-              500,
-              `Gagal memperbarui saldo awal periode di Supabase: ${periodErr.message}`,
-            );
-          }
-        }
-
-        const { kitchen } = await getSupabaseKitchenLedger(supabase, kitchenId);
-        return Response.json({
-          id: kitchen.id,
-          name: kitchen.name,
-          code: kitchen.code,
-          pjName: kitchen.pjName,
-          bankCode: kitchen.bankCode,
-          accountNoLast4: kitchen.accountNoLast4,
-          adminFeeDefault: kitchen.adminFeeDefault.toString(),
-          openingBalance: kitchen.openingBalance.toString(),
-          periodId: kitchen.periodId,
-          year: kitchen.year,
-          month: kitchen.month,
-          periodStatus: kitchen.periodStatus,
-          nextPeriodOpeningBalance: null,
-        });
-      } catch {
-        // Fallback
       }
+
+      const { error: auditErr } = await supabase.from('audit_logs').insert({
+        kitchen_id: kitchenId,
+        actor_id: user.id,
+        action: 'kitchens.update',
+        entity: 'kitchens',
+        entity_id: kitchenId,
+        after: safeAfter,
+      });
+
+      if (auditErr) {
+        throw new HttpError(500, `Gagal mencatat jejak audit perubahan dapur: ${auditErr.message}`);
+      }
+
+      const { kitchen } = await getSupabaseKitchenLedger(supabase, kitchenId);
+      return Response.json({
+        id: kitchen.id,
+        name: kitchen.name,
+        code: kitchen.code,
+        pjName: kitchen.pjName,
+        bankCode: kitchen.bankCode,
+        accountNoLast4: kitchen.accountNoLast4,
+        adminFeeDefault: kitchen.adminFeeDefault.toString(),
+        openingBalance: kitchen.openingBalance.toString(),
+        periodId: kitchen.periodId,
+        year: kitchen.year,
+        month: kitchen.month,
+        periodStatus: kitchen.periodStatus,
+        nextPeriodOpeningBalance: null,
+      });
     }
 
-    // 2. Fallback in-memory
     const updated = defaultLedgerStore.updateKitchenSettings(
       kitchenId,
       user.id,

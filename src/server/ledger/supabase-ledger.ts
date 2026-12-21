@@ -70,9 +70,12 @@ interface RawKitchen {
   code: string;
   name: string;
   pj_name: string;
-  admin_fee_default?: number;
-  high_amount_threshold?: number;
+  admin_fee_default?: number | string;
+  high_amount_threshold?: number | string;
 }
+
+const MAX_PG_BIGINT = 9223372036854775807n;
+const MIN_PG_BIGINT = -9223372036854775808n;
 interface RawBank {
   kitchen_id: string;
   bank_code: string;
@@ -99,14 +102,12 @@ export async function listUserKitchens(
   supabase: SupabaseClient,
   userId: string,
 ): Promise<SupabaseKitchenMeta[]> {
-  // 1. Ambil membership dapur milik pengguna
   const { data: members, error: memErr } = await supabase
     .from('kitchen_members')
     .select('kitchen_id, role')
     .eq('user_id', userId);
 
   if (memErr) {
-    // Jika tabel belum siap, tangani dengan pesan terstruktur
     if (memErr.message?.includes('does not exist')) {
       throw new HttpError(
         500,
@@ -122,7 +123,6 @@ export async function listUserKitchens(
 
   const kitchenIds = members.map((m) => m.kitchen_id);
 
-  // 2. Ambil data dapur, rekening bank, periode aktif, upload tertunda, dan view saldo periode secara paralel
   const [kitchensRes, bankRes, periodsRes, uploadsRes, summaryRes] = await Promise.all([
     supabase.from('kitchens').select('*').in('id', kitchenIds),
     supabase.from('bank_accounts').select('*').in('kitchen_id', kitchenIds),
@@ -151,7 +151,7 @@ export async function listUserKitchens(
   const rawUploads = (uploadsRes.data || []) as RawUpload[];
   const rawSummaries = ((summaryRes as { data?: unknown[] } | null)?.data || []) as Record<string, unknown>[];
 
-  // Fallback cepat satu kueri agregat bila v_period_summary tidak tersedia (misal lingkungan mock/uji)
+  // Fallback agregat bila view v_period_summary belum tersedia (misal lingkungan mock/uji)
   let fallbackTxMap: Map<string, { totalInc: bigint; totalOut: bigint; incCount: number; outCount: number }> | null = null;
   if (rawSummaries.length === 0 && rawPeriods.length > 0) {
     const activePeriodIds = rawPeriods.map((p: RawPeriod) => p.id);
@@ -189,7 +189,6 @@ export async function listUserKitchens(
     const periodStatus = (activePeriod?.status ?? 'open') as 'open' | 'locked';
     const openingBalance = activePeriod ? BigInt(activePeriod.opening_balance) : 0n;
 
-    // Ambil saldo berjalan dari view agregat PostgreSQL atau dari kueri batch fallback
     let summary: PeriodBalanceSummary = {
       openingBalance,
       totalIncoming: 0n,
@@ -271,7 +270,6 @@ export async function ensurePeriodForTxDate(
     throw new HttpError(400, `Format tanggal tidak valid: ${txDate}`);
   }
 
-  // 1. Cek apakah periode (kitchen_id, year, month) sudah ada
   const { data: existingPeriod } = await supabase
     .from('periods')
     .select('id, status')
@@ -290,7 +288,7 @@ export async function ensurePeriodForTxDate(
     return existingPeriod.id as string;
   }
 
-  // 2. Jika belum ada periode, cek apakah dapur hanya memiliki 1 periode default yang belum memiliki transaksi sama sekali
+  // Jika dapur hanya punya satu periode terbuka tanpa transaksi, selaraskan bulan/tahunnya.
   const { data: allPeriods } = await supabase
     .from('periods')
     .select('id, year, month, opening_balance, status')
@@ -304,7 +302,6 @@ export async function ensurePeriodForTxDate(
       .eq('period_id', firstP.id);
 
     if (txCount === 0) {
-      // Perbarui year dan month periode kosong ini agar menjadi periode awal sesuai transaksi pertama
       await supabase
         .from('periods')
         .update({ year, month })
@@ -313,14 +310,13 @@ export async function ensurePeriodForTxDate(
     }
   }
 
-  // 3. Jika sudah ada transaksi di periode lain, buat periode baru
   const newPeriodId = crypto.randomUUID();
   const { error: insErr } = await supabase.from('periods').insert({
     id: newPeriodId,
     kitchen_id: kitchenId,
     year,
     month,
-    opening_balance: 0,
+    opening_balance: '0',
     status: 'open',
   });
 
@@ -343,6 +339,7 @@ export async function reconcileKitchenPeriods(
   kitchenId: string,
 ): Promise<void> {
   try {
+    // Sinkronisasi period_id tidak boleh menggagalkan pembacaan buku kas.
     const [periodsRes, txsRes] = await Promise.all([
       supabase.from('periods').select('*').eq('kitchen_id', kitchenId),
       supabase.from('transactions').select('id, period_id, tx_date').eq('kitchen_id', kitchenId),
@@ -353,13 +350,13 @@ export async function reconcileKitchenPeriods(
 
     if (rawPeriods.length === 0 || rawTxs.length === 0) return;
 
-    const periodMap = new Map<string, { id: string; year: number; month: number; opening_balance: number; status: string }>();
+    const periodMap = new Map<string, { id: string; year: number; month: number; opening_balance: bigint; status: string }>();
     for (const p of rawPeriods) {
       periodMap.set(p.id, {
         id: p.id,
         year: p.year,
         month: p.month,
-        opening_balance: Number(p.opening_balance || 0),
+        opening_balance: BigInt(p.opening_balance || 0),
         status: p.status,
       });
     }
@@ -403,7 +400,7 @@ export async function reconcileKitchenPeriods(
         continue;
       }
 
-      // Cari atau buat periode yang tepat
+      // Cari atau buat periode yang sesuai tx_date transaksi.
       let targetP = Array.from(periodMap.values()).find(
         (p) => p.year === txYear && p.month === txMonth,
       );
@@ -415,7 +412,7 @@ export async function reconcileKitchenPeriods(
           kitchen_id: kitchenId,
           year: txYear,
           month: txMonth,
-          opening_balance: 0,
+          opening_balance: '0',
           status: 'open',
         });
         if (!insErr) {
@@ -423,7 +420,7 @@ export async function reconcileKitchenPeriods(
             id: newPId,
             year: txYear,
             month: txMonth,
-            opening_balance: 0,
+            opening_balance: 0n,
             status: 'open',
           };
           periodMap.set(newPId, targetP);
@@ -450,10 +447,8 @@ export async function getKitchenLedger(
   kitchenId: string,
   periodId?: string,
 ): Promise<SupabaseKitchenLedgerResult> {
-  // Selaraskan periode transaksi otomatis jika ada tanggal transaksi yang melenceng dari periodenya
   await reconcileKitchenPeriods(supabase, kitchenId);
 
-  // 1. Ambil info dapur, rekening bank, dan periode secara paralel untuk meminimalkan latensi
   let periodQuery = supabase
     .from('periods')
     .select('*')
@@ -492,7 +487,6 @@ export async function getKitchenLedger(
 
   const openingBalance = BigInt(activePeriod.opening_balance || 0);
 
-  // 3. Ambil seluruh transaksi dalam periode ini
   const { data: rawTxs, error: txErr } = await supabase
     .from('transactions')
     .select('*')
@@ -527,7 +521,6 @@ export async function getKitchenLedger(
     version: t.version ?? 1,
   }));
 
-  // Hitung saldo berjalan secara murni
   const { rows, summary } = computePeriodLedger(openingBalance, entries);
 
   const kitchenMeta: SupabaseKitchenMeta = {
@@ -578,7 +571,6 @@ export async function createKitchen(
 ): Promise<SupabaseKitchenMeta> {
   const adminClient = createAdminClient();
 
-  // 1. Cari atau buat organisasi default untuk pengguna
   let orgId: string;
   const { data: existingOrgs } = await adminClient
     .from('organizations')
@@ -606,17 +598,22 @@ export async function createKitchen(
   const month = input.month ?? new Date().getMonth() + 1;
   const openingBalance = input.openingBalance;
   const adminFeeDefault = input.adminFeeDefault ?? 6500n;
+  if (adminFeeDefault < 0n || adminFeeDefault > MAX_PG_BIGINT) {
+    throw new HttpError(400, 'Biaya admin default berada di luar rentang yang valid.');
+  }
+  if (openingBalance < MIN_PG_BIGINT || openingBalance > MAX_PG_BIGINT) {
+    throw new HttpError(400, 'Saldo awal berada di luar rentang yang valid.');
+  }
   const normalizedCode = input.code.trim().toUpperCase();
 
-  // 2. Buat Dapur
   const { error: kErr } = await adminClient.from('kitchens').insert({
     id: kitchenId,
     organization_id: orgId,
     name: input.name.trim(),
     code: normalizedCode,
     pj_name: input.pjName.trim(),
-    admin_fee_default: Number(adminFeeDefault),
-    high_amount_threshold: 25000000,
+    admin_fee_default: adminFeeDefault.toString(),
+    high_amount_threshold: '25000000',
     status: 'active',
   });
 
@@ -627,7 +624,6 @@ export async function createKitchen(
     throw new HttpError(500, `Gagal membuat dapur: ${kErr.message}`);
   }
 
-  // 3. Daftarkan user pembuat sebagai 'admin' di dapur ini
   const { error: memErr } = await adminClient.from('kitchen_members').insert({
     kitchen_id: kitchenId,
     user_id: userId,
@@ -638,7 +634,6 @@ export async function createKitchen(
     throw new HttpError(500, `Gagal mendaftarkan anggota dapur: ${memErr.message}`);
   }
 
-  // 4. Daftarkan rekening bank
   const accountNoEnc = encryptField(input.accountNo);
   const accountNoHash = hashForLookup(input.accountNo);
   const accountNoLast4 = extractLast4Digits(input.accountNo);
@@ -657,13 +652,12 @@ export async function createKitchen(
     throw new HttpError(500, `Gagal mendaftarkan rekening bank: ${bankErr.message}`);
   }
 
-  // 5. Buat periode buku kas awal
   const { error: pErr } = await adminClient.from('periods').insert({
     id: periodId,
     kitchen_id: kitchenId,
     year,
     month,
-    opening_balance: Number(openingBalance),
+    opening_balance: openingBalance.toString(),
     status: 'open',
   });
 
@@ -710,14 +704,13 @@ export async function createTransaction(
   kitchenId: string,
   input: CreateTransactionInput,
 ): Promise<{ created: ComputedLedgerRow[]; summary: PeriodBalanceSummary }> {
-  // Resolusi periode otomatis berdasarkan txDate (PRD E8: Periode ditentukan oleh tx_date)
+  // Periode ditentukan oleh tx_date (PRD E8).
   const targetPeriodId = await ensurePeriodForTxDate(
     supabase,
     kitchenId,
     input.txDate,
   );
 
-  // 1. Ambil nomor seq_no berikutnya
   const { data: lastSeqRow } = await supabase
     .from('transactions')
     .select('seq_no')
@@ -733,12 +726,12 @@ export async function createTransaction(
   if (amountBig <= 0n) {
     throw new HttpError(400, 'Nominal transaksi harus lebih besar dari Rp 0.');
   }
-  if (amountBig > BigInt(Number.MAX_SAFE_INTEGER)) {
-    throw new HttpError(400, 'Nominal transaksi melebihi batas bilangan bulat aman sistem.');
+  if (amountBig > MAX_PG_BIGINT) {
+    throw new HttpError(400, 'Nominal transaksi melebihi batas bilangan bulat sistem.');
   }
 
-  const debit = input.kind === 'incoming' ? Number(amountBig) : 0;
-  const credit = input.kind === 'outgoing' ? Number(amountBig) : 0;
+  const debit = input.kind === 'incoming' ? amountBig.toString() : '0';
+  const credit = input.kind === 'outgoing' ? amountBig.toString() : '0';
 
   interface InsertTxRow {
     id: string;
@@ -753,8 +746,8 @@ export async function createTransaction(
     counterparty_name: string | null;
     counterparty_bank: string | null;
     counterparty_account_last4: string | null;
-    debit: number;
-    credit: number;
+    debit: string;
+    credit: string;
     note: string | null;
     status: 'posted';
     version: number;
@@ -784,10 +777,12 @@ export async function createTransaction(
     },
   ];
 
-  // Jika menyertakan biaya admin bank otomatis
   if (input.includeAdminFee && input.adminFeeAmount) {
     const feeBig = BigInt(input.adminFeeAmount);
     if (feeBig > 0n) {
+      if (feeBig > MAX_PG_BIGINT) {
+        throw new HttpError(400, 'Nominal biaya admin melebihi batas bilangan bulat sistem.');
+      }
       rowsToInsert.push({
         id: crypto.randomUUID(),
         kitchen_id: kitchenId,
@@ -801,8 +796,8 @@ export async function createTransaction(
         counterparty_name: null,
         counterparty_bank: input.counterpartyBank || null,
         counterparty_account_last4: null,
-        debit: 0,
-        credit: Number(feeBig),
+        debit: '0',
+        credit: feeBig.toString(),
         note: null,
         status: 'posted',
         version: 1,
@@ -822,7 +817,6 @@ export async function createTransaction(
     throw new HttpError(500, `Gagal menyimpan transaksi: ${insErr.message}`);
   }
 
-  // Ambil buku kas termutakhir
   const ledger = await getKitchenLedger(supabase, kitchenId, targetPeriodId);
   const createdRows = ledger.rows.filter(
     (r) => r.id === mainTxId || r.parentTransactionId === mainTxId,
@@ -843,11 +837,11 @@ export async function voidTransaction(
   kitchenId: string,
   txId: string,
   reason: string,
-): Promise<{ voidedIds: string[] }> {
-  // Ambil transaksi untuk memverifikasi versi
+  expectedVersion?: number,
+): Promise<{ voidedIds: string[]; periodId: string }> {
   const { data: tx, error: fetchErr } = await supabase
     .from('transactions')
-    .select('id, note, status, version')
+    .select('id, period_id, note, status, version')
     .eq('id', txId)
     .eq('kitchen_id', kitchenId)
     .single();
@@ -860,11 +854,34 @@ export async function voidTransaction(
     throw new HttpError(400, 'Transaksi sudah dalam status dibatalkan (void).');
   }
 
+  const { data: periodRow, error: periodErr } = await supabase
+    .from('periods')
+    .select('status')
+    .eq('id', tx.period_id)
+    .single();
+
+  if (periodErr) {
+    throw new HttpError(500, `Gagal memeriksa status periode: ${periodErr.message}`);
+  }
+
+  if (periodRow?.status === 'locked') {
+    throw new HttpError(
+      409,
+      'Transaksi tidak dapat dibatalkan karena periode buku kas sudah dikunci.',
+    );
+  }
+
+  if (expectedVersion !== undefined && tx.version !== expectedVersion) {
+    throw new HttpError(
+      409,
+      'Konflik perubahan: transaksi ini telah diubah oleh sesi lain. Muat ulang halaman lalu coba kembali.',
+    );
+  }
+
   const noteAddition = reason ? ` [Batal: ${reason}]` : ' [Dibatalkan]';
   const updatedNote = (tx.note || '') + noteAddition;
 
-  // Batalkan transaksi utama
-  const { error: voidErr } = await supabase
+  const { data: updatedRows, error: voidErr } = await supabase
     .from('transactions')
     .update({
       status: 'void',
@@ -872,36 +889,61 @@ export async function voidTransaction(
       version: (tx.version || 1) + 1,
       updated_at: new Date().toISOString(),
     })
-    .eq('id', txId);
+    .eq('id', txId)
+    .eq('kitchen_id', kitchenId)
+    .eq('version', tx.version)
+    .select('id');
 
   if (voidErr) {
     throw new HttpError(500, `Gagal membatalkan transaksi: ${voidErr.message}`);
   }
 
+  if (!updatedRows || updatedRows.length === 0) {
+    throw new HttpError(
+      409,
+      'Konflik perubahan: transaksi ini telah diubah oleh sesi lain. Muat ulang halaman lalu coba kembali.',
+    );
+  }
+
   const voidedIds = [txId];
 
-  // Batalkan transaksi pasangan (admin fee) jika ada
-  const { data: childTxs } = await supabase
+  // Ikut batalkan baris admin_fee pasangan agar saldo tetap konsisten.
+  const { data: childTxs, error: childFetchErr } = await supabase
     .from('transactions')
     .select('id')
     .eq('parent_transaction_id', txId)
     .eq('kitchen_id', kitchenId);
 
+  if (childFetchErr) {
+    throw new HttpError(
+      500,
+      `Gagal memuat biaya admin pasangan: ${childFetchErr.message}`,
+    );
+  }
+
   if (childTxs && childTxs.length > 0) {
     const childIds = childTxs.map((c) => c.id);
-    await supabase
+    const { error: childVoidErr } = await supabase
       .from('transactions')
       .update({
         status: 'void',
         note: `[Batal bersama transaksi induk]`,
         updated_at: new Date().toISOString(),
       })
-      .in('id', childIds);
+      .in('id', childIds)
+      .eq('kitchen_id', kitchenId);
+
+    if (childVoidErr) {
+      throw new HttpError(
+        500,
+        `Gagal membatalkan biaya admin pasangan: ${childVoidErr.message}`,
+      );
+    }
 
     voidedIds.push(...childIds);
   }
 
-  return { voidedIds };
+  return { voidedIds, periodId: tx.period_id as string };
 }
 
 /**
@@ -924,7 +966,6 @@ export async function updateTransaction(
     note?: string | null;
   },
 ): Promise<{ updated: ComputedLedgerRow; summary: PeriodBalanceSummary }> {
-  // 1. Ambil transaksi saat ini untuk verifikasi versi dan status
   const { data: existing, error: fetchErr } = await supabase
     .from('transactions')
     .select('*')
@@ -947,7 +988,6 @@ export async function updateTransaction(
     );
   }
 
-  // 2. Periksa apakah periode masih terbuka
   const { data: periodRow } = await supabase
     .from('periods')
     .select('status')
@@ -983,23 +1023,26 @@ export async function updateTransaction(
     if (amountBig <= 0n) {
       throw new HttpError(400, 'Nominal transaksi harus lebih besar dari Rp 0.');
     }
-    if (amountBig > BigInt(Number.MAX_SAFE_INTEGER)) {
-      throw new HttpError(400, 'Nominal transaksi melebihi batas bilangan bulat aman sistem.');
+    if (amountBig > MAX_PG_BIGINT) {
+      throw new HttpError(400, 'Nominal transaksi melebihi batas bilangan bulat sistem.');
     }
-    const amountNum = Number(amountBig);
+    const amountStr = amountBig.toString();
     if (existing.kind === 'incoming') {
-      updates.debit = amountNum;
-      updates.credit = 0;
+      updates.debit = amountStr;
+      updates.credit = '0';
     } else {
-      updates.debit = 0;
-      updates.credit = amountNum;
+      updates.debit = '0';
+      updates.credit = amountStr;
     }
   }
 
-  const { error: updateErr } = await supabase
+  const { data: updatedRows, error: updateErr } = await supabase
     .from('transactions')
     .update(updates)
-    .eq('id', txId);
+    .eq('id', txId)
+    .eq('kitchen_id', kitchenId)
+    .eq('version', existing.version)
+    .select('id');
 
   if (updateErr) {
     if (updateErr.message?.includes('unique') || updateErr.message?.includes('duplicate')) {
@@ -1011,7 +1054,14 @@ export async function updateTransaction(
     throw new HttpError(500, `Gagal memperbarui transaksi: ${updateErr.message}`);
   }
 
-  // Jika ini transaksi induk outgoing, perbarui juga tx_date dan reference_no pada transaksi pasangan admin_fee
+  if (!updatedRows || updatedRows.length === 0) {
+    throw new HttpError(
+      409,
+      'Konflik perubahan: transaksi ini telah diubah oleh sesi lain. Muat ulang halaman lalu coba kembali.',
+    );
+  }
+
+  // Sinkronkan tx_date dan reference_no pada baris admin_fee pasangan.
   if (existing.kind === 'outgoing') {
     const pairedUpdates: Record<string, unknown> = {};
     if (input.txDate) pairedUpdates.tx_date = input.txDate;
@@ -1068,7 +1118,6 @@ export async function lockPeriod(
     throw new HttpError(409, 'Periode sudah dalam keadaan terkunci.');
   }
 
-  // Cek apakah ada bukti transfer yang belum diposting
   const { data: unpostedUploads } = await supabase
     .from('uploads')
     .select('id')
@@ -1205,12 +1254,16 @@ export async function transitionToNextPeriod(
   const nextOpeningBalance = ledger.summary.closingBalance;
   const newPeriodId = crypto.randomUUID();
 
+  if (nextOpeningBalance < MIN_PG_BIGINT || nextOpeningBalance > MAX_PG_BIGINT) {
+    throw new HttpError(400, 'Saldo awal periode baru berada di luar rentang yang valid.');
+  }
+
   const { error: insErr } = await supabase.from('periods').insert({
     id: newPeriodId,
     kitchen_id: kitchenId,
     year: nextYear,
     month: nextMonth,
-    opening_balance: Number(nextOpeningBalance),
+    opening_balance: nextOpeningBalance.toString(),
     status: 'open',
   });
 
@@ -1396,28 +1449,24 @@ export async function processBatchUploadToSupabase(
     }
 
     // Unggah ke Supabase Storage bucket 'uploads' dengan client pengguna terautentikasi (RLS)
+    let upErr: { message?: string } | null = null;
     try {
-      const { error: upErr } = await supabase.storage
+      const uploadRes = await supabase.storage
         .from('uploads')
         .upload(normalized.storagePath, normalized.bytes, {
           contentType: normalized.mediaType,
           upsert: true,
         });
-      if (upErr) {
-        // Fallback bila bucket belum terinisialisasi
-        const admin = createAdminClient();
-        await admin.storage.createBucket('uploads', { public: false }).catch(() => {});
-        await admin.storage
-          .from('uploads')
-          .upload(normalized.storagePath, normalized.bytes, {
-            contentType: normalized.mediaType,
-            upsert: true,
-          });
-      }
-    } catch {
-      // Storage upload non-fatal bila bucket belum dibuat di dashboard
+      upErr = uploadRes.error;
+    } catch (err) {
+      logger.error({ err, kitchenId }, 'supabase_storage_upload_exception');
+      throw new HttpError(500, 'Gagal mengunggah berkas ke penyimpanan.');
     }
-    // Simpan juga di memory cache agar pratinjau selalu dapat diakses seketika
+    if (upErr) {
+      logger.error({ upErr, kitchenId }, 'supabase_storage_upload_failed');
+      throw new HttpError(500, 'Gagal mengunggah berkas ke penyimpanan.');
+    }
+    // Simpan di cache lokal agar pratinjau dapat diakses seketika.
     defaultUploadStore.saveFileBytes(normalized.storagePath, normalized.bytes);
 
     const env = getExtractionEnv();
@@ -1429,7 +1478,7 @@ export async function processBatchUploadToSupabase(
       parserUsed = 'manual';
       fallbackReason = 'Mode ekstraksi manual aktif. Silakan isi formulir secara manual.';
     } else {
-      // 0. Cek apakah dokumen merupakan laporan transaksi banyak (misal BNI Direct PDF)
+      // Periksa apakah PDF merupakan laporan tabel multi-transaksi sebelum parser tunggal.
       if (normalized.mediaType === 'application/pdf') {
         try {
           const multiRows = await detectAndParseMultiTrxPdf(normalized.bytes);
@@ -1542,7 +1591,6 @@ export async function processBatchUploadToSupabase(
         }
       }
 
-      // 1. Ekstraksi deterministik lokal jika berkas PDF memuat teks transaksi tunggal
       if (normalized.mediaType === 'application/pdf') {
         try {
           const pdfPayload = await extractPayloadFromPdf(normalized.bytes);
@@ -1558,7 +1606,6 @@ export async function processBatchUploadToSupabase(
         }
       }
 
-      // 2. Jika belum terbaca, panggil aiExtract
       if (!extracted || !extracted.txDate || !extracted.amount) {
         const rateCheck = await extractLimiter.limit(`extract:${userId}`);
         if (!rateCheck.success) {
@@ -1611,7 +1658,7 @@ export async function processBatchUploadToSupabase(
       ? getLowConfidenceFields(extracted.confidence)
       : ['txDate', 'referenceNo', 'amount'];
 
-    // Usulan deskripsi dari counterparty_rules di database Supabase
+    // Usulan deskripsi dari counterparty_rules (pencocokan lewat hash rekening).
     let suggestedDescription: string | null = extracted?.memo ?? null;
     let matchedRuleId: string | null = null;
 
@@ -1632,7 +1679,7 @@ export async function processBatchUploadToSupabase(
           }
         }
       } catch {
-        // Abaikan
+        // Usulan deskripsi counterparty bersifat opsional; jangan gagalkan unggahan.
       }
     }
 
@@ -1765,7 +1812,6 @@ export async function getSupabaseUploadFileBytes(
 
   const basePath = uploadRow.storage_path.split('#')[0]!;
 
-  // 1. Cek memory cache lokal
   const cached =
     defaultUploadStore.getCachedFileBytes(basePath) ||
     defaultUploadStore.getCachedFileBytes(uploadRow.storage_path);
@@ -1777,7 +1823,7 @@ export async function getSupabaseUploadFileBytes(
     };
   }
 
-  // 2. Unduh dari Supabase Storage (coba client pengguna terautentikasi via RLS terlebih dahulu)
+  // Unduh berkas hanya menggunakan client pengguna (RLS).
   try {
     const { data: fileData, error: dlErr } = await supabase.storage
       .from('uploads')
@@ -1793,31 +1839,14 @@ export async function getSupabaseUploadFileBytes(
         displayName: uploadRow.original_name,
       };
     }
-  } catch {
-    // Abaikan
-  }
-
-  try {
-    const admin = createAdminClient();
-    const { data: fileData, error: dlErr } = await admin.storage
-      .from('uploads')
-      .download(basePath);
-
-    if (!dlErr && fileData) {
-      const buf = await fileData.arrayBuffer();
-      const arr = new Uint8Array(buf);
-      defaultUploadStore.saveFileBytes(basePath, arr);
-      return {
-        bytes: arr,
-        mime: uploadRow.mime,
-        displayName: uploadRow.original_name,
-      };
+    if (dlErr) {
+      logger.warn({ dlErr, kitchenId, uploadId }, 'supabase_storage_download_failed');
     }
-  } catch {
-    // Abaikan
+  } catch (err) {
+    logger.warn({ err, kitchenId, uploadId }, 'supabase_storage_download_exception');
   }
 
-  return defaultUploadStore.getUploadFileBytes(kitchenId, uploadId);
+  throw new HttpError(404, 'Berkas unggahan tidak dapat dimuat dari penyimpanan.');
 }
 
 /**
@@ -1979,49 +2008,36 @@ export async function deleteSupabaseUpload(
     );
   }
 
-  let delErr;
-  const userDel = await supabase
+  const { error: delErr } = await supabase
     .from('uploads')
     .delete()
     .eq('id', uploadId)
     .eq('kitchen_id', kitchenId);
-  delErr = userDel.error;
-
-  if (delErr) {
-    try {
-      const admin = createAdminClient();
-      const adminDel = await admin
-        .from('uploads')
-        .delete()
-        .eq('id', uploadId)
-        .eq('kitchen_id', kitchenId);
-      delErr = adminDel.error;
-    } catch {
-      // Pertahankan delErr awal
-    }
-  }
 
   if (delErr) {
     throw new HttpError(500, `Gagal menghapus berkas unggahan: ${delErr.message}`);
   }
 
-  // Hapus dari Supabase Storage jika ada
+  let storageRemoveErr: { message?: string } | null = null;
   try {
-    await supabase.storage.from('uploads').remove([uploadRow.storage_path]);
-  } catch {
-    try {
-      const admin = createAdminClient();
-      await admin.storage.from('uploads').remove([uploadRow.storage_path]);
-    } catch {
-      // Abaikan jika storage remove gagal atau tidak ada
-    }
+    const removeRes = await supabase.storage
+      .from('uploads')
+      .remove([uploadRow.storage_path]);
+    storageRemoveErr = removeRes.error;
+  } catch (err) {
+    logger.error({ err, kitchenId, uploadId }, 'supabase_storage_remove_exception');
+    throw new HttpError(500, 'Gagal menghapus berkas dari penyimpanan.');
   }
 
-  // Hapus juga dari cache lokal jika ada
+  if (storageRemoveErr) {
+    logger.error({ storageRemoveErr, kitchenId, uploadId }, 'supabase_storage_remove_failed');
+    throw new HttpError(500, 'Gagal menghapus berkas dari penyimpanan.');
+  }
+
   try {
     defaultUploadStore.deleteUpload(kitchenId, uploadId);
   } catch {
-    // Abaikan jika tidak ada di store lokal
+    // Abaikan jika unggahan memang tidak ada di cache lokal.
   }
 
   return { uploadId, storagePath: uploadRow.storage_path };

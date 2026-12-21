@@ -4,6 +4,9 @@ import { userRoute } from '@/server/http/user-route';
 import { defaultLedgerStore } from '@/server/ledger/service';
 import { listUserKitchens, createKitchen as createSupabaseKitchen } from '@/server/ledger/supabase-ledger';
 import { HttpError } from '@/server/http/errors';
+import { isDemoModeEnabled } from '@/server/env';
+
+const DEMO_USER_ID = '00000000-0000-4000-8000-000000000001';
 
 const GetKitchensSchema = z.object({});
 
@@ -22,39 +25,37 @@ const ManageKitchenSchema = z.object({
 });
 
 export const GET = userRoute(GetKitchensSchema, async ({ supabase, user }) => {
-  // 1. Ambil dari Supabase nyata untuk pengguna terotentikasi riil
-  if (supabase && user.id !== '00000000-0000-4000-8000-000000000001') {
-    try {
-      const realKitchens = await listUserKitchens(supabase, user.id);
-      return Response.json({
-        kitchens: realKitchens.map((k) => ({
-          id: k.id,
-          code: k.code,
-          name: k.name,
-          pjName: k.pjName,
-          bankCode: k.bankCode,
-          accountNoLast4: k.accountNoLast4,
-          openingBalance: k.openingBalance.toString(),
-          adminFeeDefault: k.adminFeeDefault.toString(),
-          periodId: k.periodId,
-          year: k.year,
-          month: k.month,
-          periodStatus: k.periodStatus,
-          summary: {
-            openingBalance: k.summary.openingBalance.toString(),
-            totalIncoming: k.summary.totalIncoming.toString(),
-            totalOutgoing: k.summary.totalOutgoing.toString(),
-            closingBalance: k.summary.closingBalance.toString(),
-          },
-        })),
-      });
-    } catch {
-      // Jika terjadi galat pembacaan Supabase, kembalikan daftar kosong untuk pengguna nyata, jangan tampilkan data demo
-      return Response.json({ kitchens: [] });
+  const isDemoUser = isDemoModeEnabled() && user.id === DEMO_USER_ID;
+
+  if (!isDemoUser) {
+    if (!supabase) {
+      throw new HttpError(500, 'Koneksi database tidak tersedia.');
     }
+    const realKitchens = await listUserKitchens(supabase, user.id);
+    return Response.json({
+      kitchens: realKitchens.map((k) => ({
+        id: k.id,
+        code: k.code,
+        name: k.name,
+        pjName: k.pjName,
+        bankCode: k.bankCode,
+        accountNoLast4: k.accountNoLast4,
+        openingBalance: k.openingBalance.toString(),
+        adminFeeDefault: k.adminFeeDefault.toString(),
+        periodId: k.periodId,
+        year: k.year,
+        month: k.month,
+        periodStatus: k.periodStatus,
+        summary: {
+          openingBalance: k.summary.openingBalance.toString(),
+          totalIncoming: k.summary.totalIncoming.toString(),
+          totalOutgoing: k.summary.totalOutgoing.toString(),
+          closingBalance: k.summary.closingBalance.toString(),
+        },
+      })),
+    });
   }
 
-  // 2. Fallback HANYA untuk pengguna demo sintetis lokal / unit tests
   const kitchens = defaultLedgerStore.listKitchenMeta().map((k) => ({
     id: k.id,
     code: k.code,
@@ -80,7 +81,12 @@ export const GET = userRoute(GetKitchensSchema, async ({ supabase, user }) => {
 });
 
 export const POST = userRoute(ManageKitchenSchema, async ({ supabase, user, input }) => {
+  const isDemoUser = isDemoModeEnabled() && user.id === DEMO_USER_ID;
+
   if (input.action === 'clear_demo') {
+    if (!isDemoModeEnabled()) {
+      throw new HttpError(403, 'Aksi ini hanya tersedia pada mode demo.');
+    }
     defaultLedgerStore.clearDemoKitchens();
     return Response.json({ success: true, message: 'Data demo telah dibersihkan.' });
   }
@@ -89,22 +95,38 @@ export const POST = userRoute(ManageKitchenSchema, async ({ supabase, user, inpu
     if (!input.kitchenId) {
       throw new HttpError(400, 'kitchenId wajib dicantumkan untuk menghapus dapur.');
     }
-    if (supabase && user.id !== '00000000-0000-4000-8000-000000000001') {
-      try {
-        await supabase
-          .from('kitchen_members')
-          .delete()
-          .eq('kitchen_id', input.kitchenId)
-          .eq('user_id', user.id);
-        await supabase
-          .from('kitchens')
-          .update({ status: 'archived' })
-          .eq('id', input.kitchenId);
-      } catch {
-        // Abaikan jika tidak di DB
+
+    if (!isDemoUser) {
+      if (!supabase) {
+        throw new HttpError(500, 'Koneksi database tidak tersedia.');
+      }
+
+      const { data: member, error: memberErr } = await supabase
+        .from('kitchen_members')
+        .select('role')
+        .eq('kitchen_id', input.kitchenId)
+        .eq('user_id', user.id)
+        .maybeSingle();
+
+      if (memberErr) {
+        throw new HttpError(500, 'Gagal memverifikasi akses dapur.');
+      }
+
+      if (!member || member.role !== 'admin') {
+        throw new HttpError(404, 'Tidak ditemukan');
+      }
+
+      const { error: archiveErr } = await supabase
+        .from('kitchens')
+        .update({ status: 'archived' })
+        .eq('id', input.kitchenId);
+
+      if (archiveErr) {
+        throw new HttpError(500, 'Gagal mengarsipkan dapur.');
       }
     }
-    return Response.json({ success: true, message: 'Dapur berhasil dihapus.' });
+
+    return Response.json({ success: true, message: 'Dapur berhasil diarsipkan.' });
   }
 
   if (input.action === 'create') {
@@ -112,66 +134,59 @@ export const POST = userRoute(ManageKitchenSchema, async ({ supabase, user, inpu
       throw new HttpError(400, 'Seluruh isian dapur wajib dilengkapi.');
     }
 
-    // 1. Simpan ke Supabase jika terhubung
-    const isSupabase = Boolean(supabase && user.id !== '00000000-0000-4000-8000-000000000001');
-    let realCreatedKitchenId: string | undefined;
-    let realCreatedPeriodId: string | undefined;
-
-    if (isSupabase && supabase) {
-      try {
-        const realCreated = await createSupabaseKitchen(supabase, user.id, {
-          name: input.name,
-          code: input.code,
-          pjName: input.pjName,
-          bankCode: input.bankCode,
-          accountNo: input.accountNo,
-          openingBalance: BigInt(input.openingBalance),
-          adminFeeDefault: input.adminFeeDefault ? BigInt(input.adminFeeDefault) : 6_500n,
-          month: input.month,
-          year: input.year,
-        });
-        realCreatedKitchenId = realCreated.id;
-        realCreatedPeriodId = realCreated.periodId;
-      } catch (err: unknown) {
-        // Jika gagal di database nyata, lemparkan pesan galat sebenarnya
-        throw new HttpError(
-          500,
-          err instanceof Error ? err.message : 'Gagal membuat dapur di database Supabase.',
-        );
+    if (!isDemoUser) {
+      if (!supabase) {
+        throw new HttpError(500, 'Koneksi database tidak tersedia.');
       }
-    }
 
-    // 2. Simpan juga ke in-memory store agar sinkron
-    const created = defaultLedgerStore.createKitchen(
-      user.id,
-      {
+      const realCreated = await createSupabaseKitchen(supabase, user.id, {
         name: input.name,
         code: input.code,
         pjName: input.pjName,
         bankCode: input.bankCode,
-        accountNoLast4: input.accountNo.slice(-4),
+        accountNo: input.accountNo,
         openingBalance: BigInt(input.openingBalance),
         adminFeeDefault: input.adminFeeDefault ? BigInt(input.adminFeeDefault) : 6_500n,
         month: input.month,
         year: input.year,
-      },
-      realCreatedKitchenId,
-      realCreatedPeriodId,
-    );
+      });
 
-    const finalKitchenId = realCreatedKitchenId || created.id;
-    const finalPeriodId = realCreatedPeriodId || created.periodId;
+      return Response.json({
+        success: true,
+        kitchen: {
+          id: realCreated.id,
+          code: input.code.toUpperCase(),
+          name: input.name,
+          pjName: input.pjName,
+          bankCode: input.bankCode.toUpperCase(),
+          accountNoLast4: input.accountNo.slice(-4),
+          periodId: realCreated.periodId,
+        },
+      });
+    }
+
+    const created = defaultLedgerStore.createKitchen(user.id, {
+      name: input.name,
+      code: input.code,
+      pjName: input.pjName,
+      bankCode: input.bankCode,
+      accountNoLast4: input.accountNo.slice(-4),
+      openingBalance: BigInt(input.openingBalance),
+      adminFeeDefault: input.adminFeeDefault ? BigInt(input.adminFeeDefault) : 6_500n,
+      month: input.month,
+      year: input.year,
+    });
 
     return Response.json({
       success: true,
       kitchen: {
-        id: finalKitchenId,
+        id: created.id,
         code: input.code.toUpperCase(),
         name: input.name,
         pjName: input.pjName,
         bankCode: input.bankCode.toUpperCase(),
         accountNoLast4: input.accountNo.slice(-4),
-        periodId: finalPeriodId,
+        periodId: created.periodId,
       },
     });
   }

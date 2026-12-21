@@ -1,10 +1,13 @@
 import 'server-only';
 import { requireUser, type RequireUserOptions } from './require-user';
+import { isDemoModeEnabled } from '@/server/env';
 import { HttpError } from '@/server/http/errors';
 import type { Role } from '@/types/domain';
 import { defaultLedgerStore } from '@/server/ledger/service';
 
 export type { Role };
+
+const DEMO_USER_ID = '00000000-0000-4000-8000-000000000001';
 
 /**
  * Memeriksa apakah pengguna yang sedang login memiliki salah satu peran yang diizinkan
@@ -18,8 +21,8 @@ export async function requireKitchenRole(
 ) {
   const { supabase, user } = await requireUser(options);
 
-  // 1. Pengguna demo (maker sintetis) untuk dataset in-memory
-  if (user.id === '00000000-0000-4000-8000-000000000001') {
+  // Dataset in-memory hanya diizinkan untuk pengguna demo saat mode demo aktif.
+  if (isDemoModeEnabled() && user.id === DEMO_USER_ID) {
     try {
       defaultLedgerStore.getKitchen(kitchenId);
     } catch {
@@ -29,32 +32,33 @@ export async function requireKitchenRole(
     return { supabase, user, role: demoRole };
   }
 
-  // 2. Pengguna nyata Supabase
-  if (supabase) {
-    try {
-      const { data } = await supabase
-        .from('kitchen_members')
-        .select('role')
-        .eq('kitchen_id', kitchenId)
-        .eq('user_id', user.id)
-        .maybeSingle();
-
-      const memberRole = (data as { role?: string } | null)?.role as Role | undefined;
-
-      if (memberRole && allowed.includes(memberRole)) {
-        return { supabase, user, role: memberRole };
-      }
-    } catch {
-      // Abaikan jika tabel belum siap
-    }
-  }
-
-  // 3. Fallback pemeriksaan store in-memory jika dapur baru dibuat di sesi lokal
-  try {
-    defaultLedgerStore.getKitchen(kitchenId);
-    const fallbackRole: Role = allowed[0] ?? 'maker';
-    return { supabase, user, role: fallbackRole };
-  } catch {
+  if (!supabase) {
     throw new HttpError(404, 'Tidak ditemukan');
   }
+
+  let memberRole: Role | undefined;
+  try {
+    const { data, error } = await supabase
+      .from('kitchen_members')
+      .select('role')
+      .eq('kitchen_id', kitchenId)
+      .eq('user_id', user.id)
+      .maybeSingle();
+
+    if (error) {
+      throw new HttpError(404, 'Tidak ditemukan');
+    }
+    memberRole = (data as { role?: string } | null)?.role as Role | undefined;
+  } catch (err) {
+    if (err instanceof HttpError) {
+      throw err;
+    }
+    throw new HttpError(404, 'Tidak ditemukan');
+  }
+
+  if (!memberRole || !allowed.includes(memberRole)) {
+    throw new HttpError(404, 'Tidak ditemukan');
+  }
+
+  return { supabase, user, role: memberRole };
 }

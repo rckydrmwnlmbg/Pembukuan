@@ -4,20 +4,8 @@ import { createAdminClient } from '@/server/supabase/admin';
 import { HttpError } from '@/server/http/errors';
 
 /**
- * ============================================================================
- * Modul Pemulihan Perangkat MFA Hilang oleh Admin (PRD E18 & SECURITY.md S-04, S-15)
- * ============================================================================
- *
- * Catatan Alasan Penggunaan Service Role:
- * 1. Sesuai PRD E18: Bila pengguna (maker/admin) kehilangan ponsel atau aplikasi
- *    autentikator mereka, pemulihan dilakukan secara terverifikasi oleh Admin Dapur.
- * 2. API `auth.admin.mfa.deleteFactor` memerlukan wewenang Service Role Supabase
- *    karena pengguna yang kehilangan perangkat tidak dapat login untuk menghapusnya sendiri.
- * 3. Modul ini secara ketat dibatasi di server (`server-only`) dan hanya boleh
- *    dieksekusi dari Route Handler yang telah memverifikasi peran pemanggil sebagai `admin`
- *    pada dapur terkait (`kitchenRoute(['admin'], ...)`).
- * 4. Setiap aksi pemulihan WAJIB menyertakan alasan tertulis (minimal 10 karakter)
- *    dan dicatat secara append-only ke dalam tabel `public.audit_logs`.
+ * Service-role only: `auth.admin.mfa.deleteFactor` dipakai dari rute admin dapur (PRD E18)
+ * untuk pemulihan perangkat MFA hilang dengan alasan wajib dan pencatatan `audit_logs`.
  */
 
 export const MfaRecoveryInputSchema = z.object({
@@ -48,12 +36,21 @@ export async function resetUserMfaByAdmin(
 ): Promise<ResetUserMfaResult> {
   const { adminUserId, targetUserId, kitchenId, reason } = params;
 
-  // Validasi input alasan
   const validated = MfaRecoveryInputSchema.parse({ reason });
 
   const adminClient = createAdminClient();
 
-  // 1. Dapatkan daftar faktor MFA milik target pengguna
+  const { data: membership, error: memErr } = await adminClient
+    .from('kitchen_members')
+    .select('role')
+    .eq('kitchen_id', kitchenId)
+    .eq('user_id', targetUserId)
+    .maybeSingle();
+
+  if (memErr || !membership) {
+    throw new HttpError(404, 'Pengguna target bukan anggota dapur ini.');
+  }
+
   const { data: factorsData, error: listErr } =
     await adminClient.auth.admin.mfa.listFactors({
       userId: targetUserId,
@@ -69,7 +66,6 @@ export async function resetUserMfaByAdmin(
   const factors = factorsData?.factors ?? [];
   let deletedCount = 0;
 
-  // 2. Hapus setiap faktor autentikasi terdaftar
   for (const factor of factors) {
     const { error: delErr } = await adminClient.auth.admin.mfa.deleteFactor({
       id: factor.id,
@@ -84,7 +80,7 @@ export async function resetUserMfaByAdmin(
     deletedCount += 1;
   }
 
-  // 3. Catat ke tabel audit_logs (append-only, PRD E18 & SECURITY S-15)
+  // Append-only audit log wajib per PRD E18 & SECURITY.md S-15.
   const { error: auditErr } = await adminClient.from('audit_logs').insert({
     kitchen_id: kitchenId,
     actor_id: adminUserId,
@@ -107,7 +103,7 @@ export async function resetUserMfaByAdmin(
   });
 
   if (auditErr) {
-    // SECURITY NOTE: Pencatatan audit adalah wajib. Jika audit gagal, beri peringatan
+    // Laporkan kegagalan pencatatan audit meskipun faktor MFA sudah terhapus.
     throw new HttpError(
       500,
       `Faktor dihapus tetapi gagal mencatat ke audit log: ${auditErr.message}`,

@@ -12,6 +12,9 @@ import {
   getKitchenLedger as getSupabaseKitchenLedger,
 } from '@/server/ledger/supabase-ledger';
 import { HttpError } from '@/server/http/errors';
+import { isDemoModeEnabled } from '@/server/env';
+
+const DEMO_USER_ID = '00000000-0000-4000-8000-000000000001';
 
 const EmptyGetQuerySchema = z.object({}).strict();
 const ParamsSchema = z.object({
@@ -43,27 +46,24 @@ export const GET = kitchenRoute(
   EmptyGetQuerySchema,
   async ({ supabase, user, kitchenId, params }) => {
     const { txId } = ParamsSchema.parse(params);
+    const isDemoUser = isDemoModeEnabled() && user.id === DEMO_USER_ID;
 
-    // 1. Coba ambil dari Supabase jika terhubung
-    if (supabase && user.id !== '00000000-0000-4000-8000-000000000001') {
-      try {
-        const ledger = await getSupabaseKitchenLedger(supabase, kitchenId);
-        const row = ledger.rows.find((r) => r.id === txId);
-        if (row) {
-          return Response.json({
-            ...row,
-            debit: row.debit.toString(),
-            credit: row.credit.toString(),
-            runningBalance: row.runningBalance.toString(),
-            version: row.version ?? 1,
-          });
-        }
-      } catch {
-        // Fallback ke in-memory
+    if (!isDemoUser) {
+      const ledger = await getSupabaseKitchenLedger(supabase, kitchenId);
+      const row = ledger.rows.find((r) => r.id === txId);
+      if (!row) {
+        throw new HttpError(404, 'Tidak ditemukan');
       }
+
+      return Response.json({
+        ...row,
+        debit: row.debit.toString(),
+        credit: row.credit.toString(),
+        runningBalance: row.runningBalance.toString(),
+        version: row.version ?? 1,
+      });
     }
 
-    // 2. Fallback in-memory
     const ledger = defaultLedgerStore.getKitchenLedger(kitchenId);
     const row = ledger.rows.find((r) => r.id === txId);
     if (!row) {
@@ -85,6 +85,7 @@ export const PATCH = kitchenRoute(
   PatchTransactionBodySchema,
   async ({ supabase, user, kitchenId, params, input }) => {
     const { txId } = ParamsSchema.parse(params);
+    const isDemoUser = isDemoModeEnabled() && user.id === DEMO_USER_ID;
 
     if (input.action === 'void') {
       const voidInput = VoidTransactionBodySchema.parse({
@@ -93,37 +94,30 @@ export const PATCH = kitchenRoute(
         reason: input.reason,
       });
 
-      // 1. Batalkan di Supabase jika terhubung
-      if (supabase && user.id !== '00000000-0000-4000-8000-000000000001') {
-        try {
-          const { voidedIds } = await voidSupabaseTransaction(
-            supabase,
-            user.id,
-            kitchenId,
-            txId,
-            input.reason || '',
-          );
-          const ledger = await getSupabaseKitchenLedger(supabase, kitchenId);
+      if (!isDemoUser) {
+        const { voidedIds, periodId } = await voidSupabaseTransaction(
+          supabase,
+          user.id,
+          kitchenId,
+          txId,
+          voidInput.reason || '',
+          voidInput.version,
+        );
+        const ledger = await getSupabaseKitchenLedger(supabase, kitchenId, periodId);
 
-          return Response.json({
-            voidedIds,
-            summary: {
-              openingBalance: ledger.summary.openingBalance.toString(),
-              totalIncoming: ledger.summary.totalIncoming.toString(),
-              totalOutgoing: ledger.summary.totalOutgoing.toString(),
-              closingBalance: ledger.summary.closingBalance.toString(),
-              incomingCount: ledger.summary.incomingCount,
-              outgoingCount: ledger.summary.outgoingCount,
-            },
-          });
-        } catch (err: unknown) {
-          if (err instanceof Error && !err.message.includes('fetch failed')) {
-            throw err;
-          }
-        }
+        return Response.json({
+          voidedIds,
+          summary: {
+            openingBalance: ledger.summary.openingBalance.toString(),
+            totalIncoming: ledger.summary.totalIncoming.toString(),
+            totalOutgoing: ledger.summary.totalOutgoing.toString(),
+            closingBalance: ledger.summary.closingBalance.toString(),
+            incomingCount: ledger.summary.incomingCount,
+            outgoingCount: ledger.summary.outgoingCount,
+          },
+        });
       }
 
-      // 2. Fallback in-memory
       const result = defaultLedgerStore.voidTransaction(
         kitchenId,
         txId,
@@ -156,42 +150,34 @@ export const PATCH = kitchenRoute(
       note: input.note,
     });
 
-    // 1. Perbarui di Supabase jika pengguna nyata
-    if (supabase && user.id !== '00000000-0000-4000-8000-000000000001') {
-      try {
-        const realResult = await updateSupabaseTransaction(
-          supabase,
-          user.id,
-          kitchenId,
-          txId,
-          updateInput,
-        );
+    if (!isDemoUser) {
+      const realResult = await updateSupabaseTransaction(
+        supabase,
+        user.id,
+        kitchenId,
+        txId,
+        updateInput,
+      );
 
-        return Response.json({
-          updated: {
-            ...realResult.updated,
-            debit: realResult.updated.debit.toString(),
-            credit: realResult.updated.credit.toString(),
-            runningBalance: realResult.updated.runningBalance.toString(),
-            version: realResult.updated.version ?? input.version + 1,
-          },
-          summary: {
-            openingBalance: realResult.summary.openingBalance.toString(),
-            totalIncoming: realResult.summary.totalIncoming.toString(),
-            totalOutgoing: realResult.summary.totalOutgoing.toString(),
-            closingBalance: realResult.summary.closingBalance.toString(),
-            incomingCount: realResult.summary.incomingCount,
-            outgoingCount: realResult.summary.outgoingCount,
-          },
-        });
-      } catch (err: unknown) {
-        if (err instanceof Error && !err.message.includes('fetch failed')) {
-          throw err;
-        }
-      }
+      return Response.json({
+        updated: {
+          ...realResult.updated,
+          debit: realResult.updated.debit.toString(),
+          credit: realResult.updated.credit.toString(),
+          runningBalance: realResult.updated.runningBalance.toString(),
+          version: realResult.updated.version ?? input.version + 1,
+        },
+        summary: {
+          openingBalance: realResult.summary.openingBalance.toString(),
+          totalIncoming: realResult.summary.totalIncoming.toString(),
+          totalOutgoing: realResult.summary.totalOutgoing.toString(),
+          closingBalance: realResult.summary.closingBalance.toString(),
+          incomingCount: realResult.summary.incomingCount,
+          outgoingCount: realResult.summary.outgoingCount,
+        },
+      });
     }
 
-    // 2. Fallback untuk sesi demo testing
     const result = defaultLedgerStore.updateTransaction(
       kitchenId,
       txId,

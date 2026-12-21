@@ -10,29 +10,28 @@ import {
 } from '@/server/ledger/supabase-ledger';
 import { uploadLimiter } from '@/server/security/rate-limit';
 import { HttpError } from '@/server/http/errors';
+import { isDemoModeEnabled } from '@/server/env';
+
+const DEMO_USER_ID = '00000000-0000-4000-8000-000000000001';
 
 export const GET = kitchenRoute(
   ['admin', 'maker', 'approver', 'viewer'],
   UploadQueueQuerySchema,
   async ({ kitchenId, input, supabase, user }) => {
-    // 1. Ambil dari Supabase nyata jika pengguna terotentikasi riil
-    if (supabase && user.id !== '00000000-0000-4000-8000-000000000001') {
-      try {
-        const uploads = await listSupabaseUploads(
-          supabase,
-          kitchenId,
-          input.status ?? 'all',
-        );
-        return Response.json({
-          kitchenId,
-          uploads,
-        });
-      } catch {
-        // Fallback jika tabel belum diinisialisasi
-      }
+    const isDemoUser = isDemoModeEnabled() && user.id === DEMO_USER_ID;
+
+    if (!isDemoUser) {
+      const uploads = await listSupabaseUploads(
+        supabase,
+        kitchenId,
+        input.status ?? 'all',
+      );
+      return Response.json({
+        kitchenId,
+        uploads,
+      });
     }
 
-    // 2. Fallback untuk pengguna demo sintetis
     const uploads = defaultUploadStore.listKitchenUploads(
       kitchenId,
       input.status ?? 'all',
@@ -61,32 +60,25 @@ export const POST = kitchenRoute(
       bytes: new Uint8Array(Buffer.from(f.base64, 'base64')),
     }));
 
-    // 1. Simpan ke database Supabase nyata
-    if (supabase && user.id !== '00000000-0000-4000-8000-000000000001') {
-      try {
-        const uploaded = await processBatchUploadToSupabase(
-          supabase,
-          kitchenId,
-          user.id,
-          decodedFiles,
-        );
+    const isDemoUser = isDemoModeEnabled() && user.id === DEMO_USER_ID;
 
-        return Response.json(
-          {
-            kitchenId,
-            uploaded,
-          },
-          { status: 201 },
-        );
-      } catch (err: unknown) {
-        if (err instanceof Error) {
-          throw err;
-        }
-        throw new HttpError(500, 'Gagal memproses unggahan ke database.');
-      }
+    if (!isDemoUser) {
+      const uploaded = await processBatchUploadToSupabase(
+        supabase,
+        kitchenId,
+        user.id,
+        decodedFiles,
+      );
+
+      return Response.json(
+        {
+          kitchenId,
+          uploaded,
+        },
+        { status: 201 },
+      );
     }
 
-    // 2. Fallback untuk sesi demo testing
     const uploaded = await defaultUploadStore.processBatchUpload(
       kitchenId,
       user.id,

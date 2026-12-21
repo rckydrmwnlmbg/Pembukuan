@@ -77,6 +77,20 @@ export type Env = z.infer<typeof envSchema>;
 let cachedEnv: Env | null = null;
 
 /**
+ * Fail-closed check untuk mode demo. Hanya mengembalikan true bila
+ * NEXT_PUBLIC_DEMO === 'true' dan APP_ENV bernilai 'local' atau 'demo'.
+ * Sengaja tidak di-cache agar perubahan env runtime/test langsung berlaku.
+ */
+export function isDemoModeEnabled(
+  rawEnv: NodeJS.ProcessEnv = process.env,
+): boolean {
+  if (rawEnv.NEXT_PUBLIC_DEMO !== 'true') {
+    return false;
+  }
+  return rawEnv.APP_ENV === 'local' || rawEnv.APP_ENV === 'demo';
+}
+
+/**
  * Membaca dan memvalidasi variabel lingkungan server (SECURITY.md S-04).
  * Gagal keras jika ada variabel wajib yang hilang atau tidak valid.
  */

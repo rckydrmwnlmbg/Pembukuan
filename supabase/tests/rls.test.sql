@@ -105,6 +105,7 @@ end $$;
 -- 3. Uji sebagai user_a (maker di Dapur A)
 set local role authenticated;
 select set_config('request.jwt.claim.sub', '11111111-1111-4111-8111-111111111111', true);
+select set_config('request.jwt.claim.aal', 'aal2', true);
 
 do $$
 declare
@@ -378,6 +379,40 @@ begin
   end if;
 end $$;
 
+-- Klaim AAL kosong/hilang WAJIB ditolak (fail-closed, tidak fallback ke AAL2)
+select set_config('request.jwt.claim.aal', '', true);
+
+do $$
+declare
+  v_count_empty_aal int;
+  v_empty_aal_blocked boolean := false;
+begin
+  select count(*) into v_count_empty_aal
+  from public.transactions
+  where kitchen_id = 'aaaaaaaa-0001-4001-8001-000000000001';
+
+  if v_count_empty_aal <> 0 then
+    raise exception 'SECURITY S-01 GAGAL: klaim AAL kosong berhasil membaca % transaksi dapur', v_count_empty_aal;
+  end if;
+
+  begin
+    insert into public.transactions (
+      kitchen_id, period_id, seq_no, tx_date, kind, reference_no, description, debit, credit, status, created_by
+    ) values (
+      'aaaaaaaa-0001-4001-8001-000000000001',
+      'aaaaaaaa-1001-4001-8001-000000000001',
+      100, '2026-03-05', 'outgoing', '20260305NOAAL', 'Percobaan tulis tanpa klaim AAL', 0, 10000, 'posted',
+      '11111111-1111-4111-8111-111111111111'
+    );
+  exception when others then
+    v_empty_aal_blocked := true;
+  end;
+
+  if not v_empty_aal_blocked then
+    raise exception 'SECURITY S-01 GAGAL: klaim AAL kosong berhasil melakukan INSERT transaksi';
+  end if;
+end $$;
+
 -- Kembalikan sesi ke AAL2: membaca harus diizinkan kembali
 select set_config('request.jwt.claim.aal', 'aal2', true);
 
@@ -421,6 +456,7 @@ end $$;
 
 -- 5. Uji sebagai user_viewer (role viewer di Dapur A): boleh baca, dilarang tulis
 select set_config('request.jwt.claim.sub', '33333333-3333-4333-8333-333333333333', true);
+select set_config('request.jwt.claim.aal', 'aal2', true);
 
 do $$
 declare
@@ -455,6 +491,7 @@ end $$;
 
 -- 6. Uji S-15: Kunci periode menolak perubahan transaksi bahkan dari admin, dan audit_logs bersifat append-only
 select set_config('request.jwt.claim.sub', '44444444-4444-4444-8444-444444444444', true);
+select set_config('request.jwt.claim.aal', 'aal2', true);
 
 do $$
 declare

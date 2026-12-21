@@ -2,7 +2,9 @@
 
 import { cookies } from 'next/headers';
 import { createClient } from '@/server/supabase/server';
-import { getEnv } from '@/server/env';
+import { isDemoModeEnabled } from '@/server/env';
+import { HttpError } from '@/server/http/errors';
+import { loginLimiter, mfaLimiter } from '@/server/security/rate-limit';
 import { validatePassword } from '@/lib/validation/password';
 
 /**
@@ -26,11 +28,19 @@ export async function signInAction(formData: {
 
   const cleanEmail = email.trim().toLowerCase();
 
-  // 1. Akun demo khusus testing lokal (hanya aktif jika NEXT_PUBLIC_DEMO=true dan APP_ENV !== 'production')
-  const env = getEnv();
-  const allowDemo = env.NEXT_PUBLIC_DEMO === 'true' && env.APP_ENV !== 'production';
+  const limited = await loginLimiter.limit(`login:${cleanEmail}`);
+  if (!limited.success) {
+    return {
+      error: 'Terlalu banyak percobaan masuk. Coba lagi dalam 15 menit.',
+    };
+  }
 
-  if (allowDemo && cleanEmail === 'maker@sintetis.example' && password === 'demo1234') {
+  // Akun demo lokal hanya aktif jika mode demo diaktifkan secara eksplisit.
+  if (
+    isDemoModeEnabled() &&
+    cleanEmail === 'maker@sintetis.example' &&
+    password === 'demo1234'
+  ) {
     const cookieStore = await cookies();
     cookieStore.set('kasdapur_session', 'authenticated', {
       path: '/',
@@ -42,7 +52,6 @@ export async function signInAction(formData: {
     return { needMfa: true, isDemo: true };
   }
 
-  // 2. Kredensial pengguna Supabase Auth nyata
   try {
     const cookieStore = await cookies();
     cookieStore.delete('kasdapur_session');
@@ -54,27 +63,23 @@ export async function signInAction(formData: {
     });
 
     if (error) {
-      return { error: error.message };
+      return { error: 'Email atau kata sandi salah.' };
     }
 
     if (!data.user) {
-      return { error: 'Autentikasi gagal: data pengguna tidak ditemukan.' };
+      return { error: 'Email atau kata sandi salah.' };
     }
 
-    // Periksa faktor MFA (FR-F1.1)
     const { data: factors } = await supabase.auth.mfa.listFactors();
     const verifiedTotp = factors?.totp?.find((f) => f.status === 'verified');
     if (verifiedTotp) {
       return { needMfa: true, isDemo: false };
     }
-    // Jika belum memiliki faktor terverifikasi, tetap wajibkan MFA (mode pendaftaran/enroll)
+    // Tetap wajibkan MFA (mode enroll) meski pengguna belum punya faktor terverifikasi.
     return { needMfa: true, isDemo: false };
-  } catch (err: unknown) {
+  } catch {
     return {
-      error:
-        err instanceof Error
-          ? err.message
-          : 'Gagal menghubungi server Supabase. Pastikan NEXT_PUBLIC_SUPABASE_URL dan NEXT_PUBLIC_SUPABASE_ANON_KEY telah diatur di Vercel.',
+      error: 'Gagal menghubungi server autentikasi. Coba lagi beberapa saat lagi.',
     };
   }
 }
@@ -97,21 +102,38 @@ export async function setPasswordAction(formData: {
 
   try {
     const supabase = await createClient();
+    const {
+      data: { user },
+      error: userErr,
+    } = await supabase.auth.getUser();
+
+    if (userErr || !user) {
+      return {
+        error: 'Sesi tidak ditemukan atau telah berakhir. Silakan login kembali.',
+      };
+    }
+
+    const limited = await loginLimiter.limit(`setpw:${user.id}`);
+    if (!limited.success) {
+      return {
+        error: 'Terlalu banyak percobaan ubah kata sandi. Coba lagi dalam 15 menit.',
+      };
+    }
+
     const { error } = await supabase.auth.updateUser({
       password,
     });
 
     if (error) {
-      return { error: error.message };
+      return {
+        error: 'Gagal memperbarui kata sandi. Pastikan kata sandi memenuhi kebijakan keamanan.',
+      };
     }
 
     return { success: true };
-  } catch (err: unknown) {
+  } catch {
     return {
-      error:
-        err instanceof Error
-          ? err.message
-          : 'Gagal memperbarui kata sandi di server autentikasi.',
+      error: 'Gagal memperbarui kata sandi di server autentikasi.',
     };
   }
 }
@@ -133,6 +155,7 @@ export interface MfaSetupResult {
 export async function getMfaSetupAction(): Promise<MfaSetupResult> {
   const cookieStore = await cookies();
   const isDemoSession =
+    isDemoModeEnabled() &&
     cookieStore.get('kasdapur_session')?.value === 'authenticated';
 
   if (isDemoSession) {
@@ -172,7 +195,6 @@ export async function getMfaSetupAction(): Promise<MfaSetupResult> {
       };
     }
 
-    // Bersihkan faktor pendaftaran sebelumnya yang belum diverifikasi
     const unverifiedList =
       factors?.all?.filter(
         (f) => f.factor_type === 'totp' && f.status === 'unverified',
@@ -181,7 +203,6 @@ export async function getMfaSetupAction(): Promise<MfaSetupResult> {
       await supabase.auth.mfa.unenroll({ factorId: unfactor.id }).catch(() => {});
     }
 
-    // Buat pendaftaran faktor TOTP baru (QR SVG + kode teks rahasia)
     const { data: enrollData, error: enrollErr } =
       await supabase.auth.mfa.enroll({
         factorType: 'totp',
@@ -234,14 +255,38 @@ export async function verifyMfaAction(
 
   const cookieStore = await cookies();
   const isDemoSession =
+    isDemoModeEnabled() &&
     cookieStore.get('kasdapur_session')?.value === 'authenticated';
 
   if (isDemoSession) {
+    const limited = await mfaLimiter.limit('mfa:demo');
+    if (!limited.success) {
+      return {
+        error: 'Terlalu banyak percobaan verifikasi. Coba lagi dalam 10 menit.',
+      };
+    }
     return { success: true };
   }
 
   try {
     const supabase = await createClient();
+    let rateKey = factorId || 'anonymous';
+    try {
+      const userRes = await supabase.auth.getUser();
+      if (userRes?.data?.user?.id) {
+        rateKey = userRes.data.user.id;
+      }
+    } catch {
+      // Gunakan factorId atau 'anonymous' bila sesi belum dapat dibaca.
+    }
+
+    const limited = await mfaLimiter.limit(`mfa:${rateKey}`);
+    if (!limited.success) {
+      return {
+        error: 'Terlalu banyak percobaan verifikasi. Coba lagi dalam 10 menit.',
+      };
+    }
+
     let targetFactorId = factorId;
 
     if (!targetFactorId) {
@@ -299,7 +344,7 @@ export async function clearSessionAction(): Promise<void> {
     const supabase = await createClient();
     await supabase.auth.signOut();
   } catch {
-    // Abaikan jika klien gagal
+    // Tetap hapus cookie lokal meski signOut ke Supabase gagal.
   }
 }
 
@@ -307,6 +352,9 @@ export async function clearSessionAction(): Promise<void> {
  * Helper untuk testing unit mode demo.
  */
 export async function setDemoSessionAction(): Promise<void> {
+  if (!isDemoModeEnabled()) {
+    throw new HttpError(403, 'Mode demo tidak aktif.');
+  }
   const cookieStore = await cookies();
   cookieStore.set('kasdapur_session', 'authenticated', {
     path: '/',

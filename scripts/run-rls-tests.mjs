@@ -32,6 +32,28 @@ const FORBIDDEN_MVP_TABLES = [
   'transaction_receipts',
 ];
 
+function hasCoalesceAal2Fallback(sql) {
+  const stripped = sql
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/--.*$/gm, '');
+  const startRe = /coalesce\s*\(/gi;
+  let m;
+  while ((m = startRe.exec(stripped)) !== null) {
+    let depth = 1;
+    let i = m.index + m[0].length;
+    while (i < stripped.length && depth > 0) {
+      if (stripped[i] === '(') depth += 1;
+      else if (stripped[i] === ')') depth -= 1;
+      i += 1;
+    }
+    const inner = stripped.slice(m.index + m[0].length, i - 1);
+    if (/'aal2'/i.test(inner)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 export function verifyRlsMigrationsAndTests(rootDir = ROOT_DIR) {
   const migrationsDir = path.join(rootDir, 'supabase', 'migrations');
   const testFile = path.join(rootDir, 'supabase', 'tests', 'rls.test.sql');
@@ -147,6 +169,13 @@ export function verifyRlsMigrationsAndTests(rootDir = ROOT_DIR) {
     );
   }
 
+  // 5b. Pastikan tidak ada fallback fail-open coalesce(..., 'aal2') pada kebijakan RLS (S-01, S-02)
+  if (hasCoalesceAal2Fallback(combinedSql)) {
+    violations.push(
+      "SECURITY S-01 / S-02: Ditemukan fallback fail-open `coalesce(..., 'aal2')` pada migrasi SQL; klaim AAL kosong wajib gagal aman ('aal1').",
+    );
+  }
+
   // 6. Pastikan berkas uji supabase/tests/rls.test.sql menguji kasus wajib S-02 & S-15
   if (!fs.existsSync(testFile)) {
     violations.push('Berkas supabase/tests/rls.test.sql tidak ditemukan.');
@@ -163,6 +192,7 @@ export function verifyRlsMigrationsAndTests(rootDir = ROOT_DIR) {
       'public.kitchen_members',
       'public.audit_logs',
       'storage.objects',
+      "request.jwt.claim.aal', '', true",
     ];
     for (const needle of requiredAssertions) {
       if (!testSql.includes(needle)) {

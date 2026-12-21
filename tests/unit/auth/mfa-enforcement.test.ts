@@ -50,6 +50,7 @@ vi.mock('@/server/supabase/server', () => ({
 const mockAdminListFactors = vi.fn();
 const mockAdminDeleteFactor = vi.fn();
 const mockAdminInsert = vi.fn();
+const mockAdminMembershipMaybeSingle = vi.fn();
 
 vi.mock('@/server/supabase/admin', () => ({
   createAdminClient: vi.fn(() => ({
@@ -61,9 +62,18 @@ vi.mock('@/server/supabase/admin', () => ({
         },
       },
     },
-    from: vi.fn(() => ({
-      insert: mockAdminInsert,
-    })),
+    from: vi.fn((table: string) => {
+      if (table === 'kitchen_members') {
+        return {
+          select: vi.fn().mockReturnThis(),
+          eq: vi.fn().mockReturnThis(),
+          maybeSingle: mockAdminMembershipMaybeSingle,
+        };
+      }
+      return {
+        insert: mockAdminInsert,
+      };
+    }),
   })),
 }));
 
@@ -235,7 +245,35 @@ describe('FR-F1.1 & SECURITY S-01: Penegakan MFA TOTP AAL2 & Alur Pendaftaran', 
       ).toThrow('minimal 10 karakter');
     });
 
+    it('menolak reset MFA lintas dapur (404) tanpa memanggil listFactors atau deleteFactor', async () => {
+      mockAdminMembershipMaybeSingle.mockResolvedValueOnce({
+        data: null,
+        error: null,
+      });
+
+      await expect(
+        resetUserMfaByAdmin({
+          adminUserId: 'admin-uuid',
+          targetUserId: 'other-kitchen-user-uuid',
+          kitchenId: '10000000-0000-4000-8000-000000000001',
+          reason: 'Mencoba reset MFA anggota dapur lain',
+        }),
+      ).rejects.toMatchObject({
+        status: 404,
+        message: 'Pengguna target bukan anggota dapur ini.',
+      });
+
+      expect(mockAdminListFactors).not.toHaveBeenCalled();
+      expect(mockAdminDeleteFactor).not.toHaveBeenCalled();
+      expect(mockAdminInsert).not.toHaveBeenCalled();
+    });
+
     it('menghapus faktor MFA lama pengguna dan mencatat ke audit_logs dengan alasan', async () => {
+      mockAdminMembershipMaybeSingle.mockResolvedValueOnce({
+        data: { role: 'maker' },
+        error: null,
+      });
+
       mockAdminListFactors.mockResolvedValueOnce({
         data: {
           factors: [

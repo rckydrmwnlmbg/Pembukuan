@@ -284,7 +284,7 @@ as $$
         coalesce(
           nullif(current_setting('request.jwt.claim.aal', true), ''),
           nullif(auth.jwt() ->> 'aal', ''),
-          'aal2' -- fallback backward compatibility jika klaim env testing lokal tidak diatur
+          'aal1' -- fail-closed: klaim AAL kosong/hilang wajib ditolak
         ) = 'aal2'
       )
   );
@@ -312,7 +312,7 @@ as $$
         coalesce(
           nullif(current_setting('request.jwt.claim.aal', true), ''),
           nullif(auth.jwt() ->> 'aal', ''),
-          'aal2'
+          'aal1' -- fail-closed: klaim AAL kosong/hilang wajib ditolak
         ) = 'aal2'
       )
   );

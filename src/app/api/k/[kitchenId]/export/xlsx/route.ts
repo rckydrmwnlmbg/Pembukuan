@@ -5,6 +5,9 @@ import { defaultLedgerStore } from '@/server/ledger/service';
 import { getKitchenLedger as getSupabaseKitchenLedger } from '@/server/ledger/supabase-ledger';
 import { exportPlombokanXlsx } from '@/server/export/plombokan-xlsx';
 import type { LedgerEntryInput } from '@/lib/ledger-math';
+import { isDemoModeEnabled } from '@/server/env';
+
+const DEMO_USER_ID = '00000000-0000-4000-8000-000000000001';
 
 const ExportQuerySchema = z
   .object({
@@ -16,38 +19,32 @@ export const GET = kitchenRoute(
   ['admin', 'maker', 'approver', 'viewer'],
   ExportQuerySchema,
   async ({ supabase, user, kitchenId, input }) => {
-    let kitchenName = '';
-    let pjName = '';
-    let year = 2026;
-    let month = 3;
-    let openingBalance = 0n;
-    let adminFeeDefault = 6500n;
-    let code = 'DPR';
-    let rows: readonly LedgerEntryInput[] = [];
+    const isDemoUser = isDemoModeEnabled() && user.id === DEMO_USER_ID;
 
-    // 1. Coba ambil dari Supabase jika terhubung
-    if (supabase && user.id !== '00000000-0000-4000-8000-000000000001') {
-      try {
-        const realLedger = await getSupabaseKitchenLedger(
-          supabase,
-          kitchenId,
-          input.periodId,
-        );
-        kitchenName = realLedger.kitchen.name;
-        pjName = realLedger.kitchen.pjName;
-        year = realLedger.kitchen.year;
-        month = realLedger.kitchen.month;
-        openingBalance = realLedger.kitchen.openingBalance;
-        adminFeeDefault = realLedger.kitchen.adminFeeDefault;
-        code = realLedger.kitchen.code;
-        rows = realLedger.rows;
-      } catch {
-        // Fallback ke in-memory
-      }
-    }
+    let kitchenName: string;
+    let pjName: string;
+    let year: number;
+    let month: number;
+    let openingBalance: bigint;
+    let adminFeeDefault: bigint;
+    let code: string;
+    let rows: readonly LedgerEntryInput[];
 
-    // 2. Fallback in-memory jika belum di Supabase
-    if (!kitchenName) {
+    if (!isDemoUser) {
+      const realLedger = await getSupabaseKitchenLedger(
+        supabase,
+        kitchenId,
+        input.periodId,
+      );
+      kitchenName = realLedger.kitchen.name;
+      pjName = realLedger.kitchen.pjName;
+      year = realLedger.kitchen.year;
+      month = realLedger.kitchen.month;
+      openingBalance = realLedger.kitchen.openingBalance;
+      adminFeeDefault = realLedger.kitchen.adminFeeDefault;
+      code = realLedger.kitchen.code;
+      rows = realLedger.rows;
+    } else {
       const ledger = defaultLedgerStore.getKitchenLedger(kitchenId, {
         periodId: input.periodId,
       });

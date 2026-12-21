@@ -70,13 +70,14 @@ export async function middleware(request: NextRequest): Promise<NextResponse> {
   const isProtectedPath =
     pathname.startsWith('/dashboard') ||
     pathname.startsWith('/k/') ||
-    pathname.startsWith('/api/k/');
+    pathname.startsWith('/api/k/') ||
+    pathname.startsWith('/api/kitchens');
 
   if (isProtectedPath) {
     const demoSession = request.cookies.get('kasdapur_session')?.value;
     const isDemoAllowed =
       process.env.NEXT_PUBLIC_DEMO === 'true' &&
-      process.env.APP_ENV !== 'production';
+      (process.env.APP_ENV === 'local' || process.env.APP_ENV === 'demo');
 
     // Jika sesi demo aktif pada lingkungan pengembangan/demo
     if (isDemoAllowed && demoSession === 'authenticated') {

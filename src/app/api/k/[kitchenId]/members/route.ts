@@ -1,5 +1,4 @@
 import { kitchenRoute } from '@/server/http/kitchen-route';
-import { headers } from 'next/headers';
 import {
   ListMembersQuerySchema,
   AddMemberBodySchema,
@@ -9,15 +8,63 @@ import {
 import { createAdminClient } from '@/server/supabase/admin';
 import { inviteUserByEmail } from '@/server/admin/invite-user';
 import { HttpError } from '@/server/http/errors';
+import { isDemoModeEnabled } from '@/server/env';
 
 export const dynamic = 'force-dynamic';
 
+const DEMO_USER_ID = '00000000-0000-4000-8000-000000000001';
+
+function buildInviteRedirectUrl(req: Request): string {
+  const configuredUrl = process.env.NEXT_PUBLIC_APP_URL?.trim();
+  let origin: string;
+  if (configuredUrl) {
+    const parsed = new URL(configuredUrl);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      throw new HttpError(500, 'Konfigurasi NEXT_PUBLIC_APP_URL tidak valid.');
+    }
+    origin = parsed.origin;
+  } else {
+    origin = new URL(req.url).origin;
+  }
+  return `${origin}/auth/callback?next=/set-password`;
+}
+
+async function findUserIdByEmail(
+  adminClient: ReturnType<typeof createAdminClient>,
+  cleanEmail: string,
+): Promise<string | undefined> {
+  const perPage = 200;
+  for (let page = 1; page <= 50; page++) {
+    const { data, error } = await adminClient.auth.admin.listUsers({
+      page,
+      perPage,
+    });
+
+    if (error || !data) {
+      throw new HttpError(500, 'Gagal memeriksa data pengguna di sistem autentikasi.');
+    }
+
+    const match = data.users.find(
+      (u) => (u.email || '').trim().toLowerCase() === cleanEmail,
+    );
+    if (match) {
+      return match.id;
+    }
+
+    if (data.users.length < perPage) {
+      break;
+    }
+  }
+  return undefined;
+}
+
 export const GET = kitchenRoute(
-  ['admin', 'maker', 'approver', 'viewer'],
+  ['admin'],
   ListMembersQuerySchema,
   async ({ supabase, user, kitchenId }) => {
-    // 1. Jika demo user / in-memory fallback
-    if (!supabase || user.id === '00000000-0000-4000-8000-000000000001') {
+    const isDemoUser = isDemoModeEnabled() && user.id === DEMO_USER_ID;
+
+    if (isDemoUser) {
       return Response.json({
         members: [
           {
@@ -30,43 +77,44 @@ export const GET = kitchenRoute(
       });
     }
 
-    try {
-      const { data: members, error: memErr } = await supabase
-        .from('kitchen_members')
-        .select('user_id, role, created_at')
-        .eq('kitchen_id', kitchenId)
-        .order('created_at', { ascending: true });
+    const { data: members, error: memErr } = await supabase
+      .from('kitchen_members')
+      .select('user_id, role, created_at')
+      .eq('kitchen_id', kitchenId)
+      .order('created_at', { ascending: true });
 
-      if (memErr) {
-        throw new HttpError(500, `Gagal memuat anggota: ${memErr.message}`);
-      }
-
-      // Ambil daftar email dari auth.admin
-      const adminClient = createAdminClient();
-      const { data: userData } = await adminClient.auth.admin.listUsers();
-      const userMap = new Map((userData?.users || []).map((u) => [u.id, u.email || 'Tanpa email']));
-
-      const serialized = (members || []).map((m) => ({
-        userId: m.user_id,
-        email: userMap.get(m.user_id) || 'Pengguna Terdaftar',
-        role: m.role,
-        createdAt: m.created_at,
-      }));
-
-      return Response.json({ members: serialized });
-    } catch (err: unknown) {
-      if (err instanceof HttpError) throw err;
-      throw new HttpError(500, 'Terjadi kesalahan saat memuat daftar anggota.');
+    if (memErr) {
+      throw new HttpError(500, `Gagal memuat anggota: ${memErr.message}`);
     }
+
+    const memberRows = members || [];
+    const adminClient = createAdminClient();
+    const userEntries = await Promise.all(
+      memberRows.map(async (m) => {
+        const { data } = await adminClient.auth.admin.getUserById(m.user_id);
+        return [m.user_id, data?.user?.email || 'Pengguna Terdaftar'] as const;
+      }),
+    );
+    const userMap = new Map(userEntries);
+
+    const serialized = memberRows.map((m) => ({
+      userId: m.user_id,
+      email: userMap.get(m.user_id) || 'Pengguna Terdaftar',
+      role: m.role,
+      createdAt: m.created_at,
+    }));
+
+    return Response.json({ members: serialized });
   },
 );
 
 export const POST = kitchenRoute(
   ['admin'],
   AddMemberBodySchema,
-  async ({ kitchenId, input, user }) => {
-    // Demo session
-    if (user.id === '00000000-0000-4000-8000-000000000001') {
+  async ({ req, supabase, kitchenId, input, user }) => {
+    const isDemoUser = isDemoModeEnabled() && user.id === DEMO_USER_ID;
+
+    if (isDemoUser) {
       return Response.json({
         success: true,
         message: 'Pengguna berhasil ditambahkan (simulasi demo).',
@@ -74,35 +122,19 @@ export const POST = kitchenRoute(
     }
 
     const adminClient = createAdminClient();
-    const { data: userData, error: userErr } = await adminClient.auth.admin.listUsers();
-
-    if (userErr || !userData) {
-      throw new HttpError(500, 'Gagal memeriksa data pengguna di sistem autentikasi.');
-    }
-
     const cleanEmail = input.email.trim().toLowerCase();
-    const targetUser = userData.users.find(
-      (u) => (u.email || '').trim().toLowerCase() === cleanEmail,
-    );
 
-    let targetUserId = targetUser?.id;
+    let targetUserId = await findUserIdByEmail(adminClient, cleanEmail);
     let isInvitedNew = false;
 
     if (!targetUserId) {
-      // Pendaftaran publik ditutup (FR-F1.3). Kirim undangan resmi via admin invite
-      const headerList = await headers();
-      const host = headerList.get('x-forwarded-host') || headerList.get('host');
-      const proto = headerList.get('x-forwarded-proto') || 'https';
-      const origin = host ? `${proto}://${host}` : undefined;
-      const redirectUrl = origin ? `${origin}/auth/callback?next=/set-password` : undefined;
-
+      const redirectUrl = buildInviteRedirectUrl(req);
       const inviteRes = await inviteUserByEmail(cleanEmail, redirectUrl);
       targetUserId = inviteRes.userId;
       isInvitedNew = true;
     }
 
-    // Masukkan ke kitchen_members
-    const { error: insErr } = await adminClient.from('kitchen_members').upsert(
+    const { error: insErr } = await supabase.from('kitchen_members').upsert(
       {
         kitchen_id: kitchenId,
         user_id: targetUserId,
@@ -113,6 +145,23 @@ export const POST = kitchenRoute(
 
     if (insErr) {
       throw new HttpError(500, `Gagal menambahkan anggota ke dapur: ${insErr.message}`);
+    }
+
+    const { error: auditErr } = await supabase.from('audit_logs').insert({
+      kitchen_id: kitchenId,
+      actor_id: user.id,
+      action: 'kitchen_members.insert',
+      entity: 'kitchen_members',
+      entity_id: targetUserId,
+      after: {
+        userId: targetUserId,
+        role: input.role,
+        invited: isInvitedNew,
+      },
+    });
+
+    if (auditErr) {
+      throw new HttpError(500, `Gagal mencatat jejak audit anggota: ${auditErr.message}`);
     }
 
     return Response.json({
@@ -127,13 +176,14 @@ export const POST = kitchenRoute(
 export const PATCH = kitchenRoute(
   ['admin'],
   UpdateMemberBodySchema,
-  async ({ kitchenId, input, user }) => {
-    if (user.id === '00000000-0000-4000-8000-000000000001') {
+  async ({ supabase, kitchenId, input, user }) => {
+    const isDemoUser = isDemoModeEnabled() && user.id === DEMO_USER_ID;
+
+    if (isDemoUser) {
       return Response.json({ success: true, message: 'Peran berhasil diperbarui.' });
     }
 
-    const adminClient = createAdminClient();
-    const { error: updErr } = await adminClient
+    const { error: updErr } = await supabase
       .from('kitchen_members')
       .update({ role: input.role })
       .eq('kitchen_id', kitchenId)
@@ -143,6 +193,22 @@ export const PATCH = kitchenRoute(
       throw new HttpError(500, `Gagal memperbarui peran: ${updErr.message}`);
     }
 
+    const { error: auditErr } = await supabase.from('audit_logs').insert({
+      kitchen_id: kitchenId,
+      actor_id: user.id,
+      action: 'kitchen_members.update',
+      entity: 'kitchen_members',
+      entity_id: input.userId,
+      after: {
+        userId: input.userId,
+        role: input.role,
+      },
+    });
+
+    if (auditErr) {
+      throw new HttpError(500, `Gagal mencatat jejak audit perubahan peran: ${auditErr.message}`);
+    }
+
     return Response.json({ success: true, message: 'Peran anggota berhasil diperbarui.' });
   },
 );
@@ -150,8 +216,10 @@ export const PATCH = kitchenRoute(
 export const DELETE = kitchenRoute(
   ['admin'],
   DeleteMemberBodySchema,
-  async ({ kitchenId, input, user }) => {
-    if (user.id === '00000000-0000-4000-8000-000000000001') {
+  async ({ supabase, kitchenId, input, user }) => {
+    const isDemoUser = isDemoModeEnabled() && user.id === DEMO_USER_ID;
+
+    if (isDemoUser) {
       return Response.json({ success: true, message: 'Anggota berhasil dihapus.' });
     }
 
@@ -159,8 +227,7 @@ export const DELETE = kitchenRoute(
       throw new HttpError(400, 'Anda tidak dapat menghapus akun Anda sendiri dari daftar pengelola dapur.');
     }
 
-    const adminClient = createAdminClient();
-    const { error: delErr } = await adminClient
+    const { error: delErr } = await supabase
       .from('kitchen_members')
       .delete()
       .eq('kitchen_id', kitchenId)
@@ -168,6 +235,21 @@ export const DELETE = kitchenRoute(
 
     if (delErr) {
       throw new HttpError(500, `Gagal menghapus anggota: ${delErr.message}`);
+    }
+
+    const { error: auditErr } = await supabase.from('audit_logs').insert({
+      kitchen_id: kitchenId,
+      actor_id: user.id,
+      action: 'kitchen_members.delete',
+      entity: 'kitchen_members',
+      entity_id: input.userId,
+      after: {
+        userId: input.userId,
+      },
+    });
+
+    if (auditErr) {
+      throw new HttpError(500, `Gagal mencatat jejak audit penghapusan anggota: ${auditErr.message}`);
     }
 
     return Response.json({ success: true, message: 'Anggota berhasil dihapus dari dapur ini.' });

@@ -1,10 +1,12 @@
 import { z } from 'zod';
 import { kitchenRoute } from '@/server/http/kitchen-route';
-import { Rupiah } from '@/lib/schemas/common';
-import { UuidSchema } from '@/lib/schemas/common';
+import { Rupiah, UuidSchema } from '@/lib/schemas/common';
 import { HttpError } from '@/server/http/errors';
 import { getKitchenLedger as getSupabaseKitchenLedger } from '@/server/ledger/supabase-ledger';
 import { defaultLedgerStore } from '@/server/ledger/service';
+import { isDemoModeEnabled } from '@/server/env';
+
+const DEMO_USER_ID = '00000000-0000-4000-8000-000000000001';
 
 const ParamsSchema = z.object({
   periodId: UuidSchema,
@@ -23,11 +25,13 @@ export const PATCH = kitchenRoute(
     const { periodId } = ParamsSchema.parse(params);
     const balanceBig = input.openingBalance;
 
-    if (balanceBig < 0n || balanceBig > BigInt(Number.MAX_SAFE_INTEGER)) {
+    if (balanceBig < 0n) {
       throw new HttpError(400, 'Saldo awal tidak valid.');
     }
 
-    if (supabase && user.id !== '00000000-0000-4000-8000-000000000001') {
+    const isDemoUser = isDemoModeEnabled() && user.id === DEMO_USER_ID;
+
+    if (!isDemoUser) {
       const { data: period, error: findErr } = await supabase
         .from('periods')
         .select('id, status, year, month')
@@ -48,7 +52,7 @@ export const PATCH = kitchenRoute(
 
       const { error: updateErr } = await supabase
         .from('periods')
-        .update({ opening_balance: Number(balanceBig) })
+        .update({ opening_balance: balanceBig.toString() })
         .eq('id', periodId);
 
       if (updateErr) {
@@ -75,7 +79,6 @@ export const PATCH = kitchenRoute(
       });
     }
 
-    // Mock in-memory response
     const updated = defaultLedgerStore.updatePeriodOpeningBalance(
       kitchenId,
       periodId,
