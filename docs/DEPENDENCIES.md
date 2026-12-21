@@ -61,5 +61,6 @@
 
 ## 3. Catatan Advisory Transitif
 
-- `unzipper <= 0.12.4` (**High**, Zip Slip, transitif dari `exceljs@4.4.0`): tidak diturunkan dengan `npm audit fix --force` karena akan memaksa downgrade breaking ke `exceljs@1.7.0`. Mitigasi sementara: Kasdapur tidak mengekstrak arsip ZIP/XLSX dari input pengguna (hanya menulis ekspor `.xlsx` dari template tepercaya internal di repositori). Pantau rilis `exceljs` terbaru untuk pembaruan permanen.
+- `unzipper` (transitif dari `exceljs@4.4.0`): sebelumnya `0.10.14` terkena advisory High Zip Slip (`GHSA-2756-j7rr-9464`). Pada 22 Des 2026 dikunci ke `0.12.5` melalui `"overrides"` di `package.json` untuk menutup advisory High tersebut tanpa memaksa downgrade breaking ke `exceljs@1.7.0`.
+- `glob <= 14.0.5` (**Moderate**, transitif dari `exceljs@4.4.0`): tidak diturunkan dengan `npm audit fix --force` karena akan memaksa downgrade breaking ke `exceljs@1.7.0`. Kasdapur tidak memproses pola glob dari input pengguna.
 - `uuid < 11.1.1` (**Moderate**, transitif dari `exceljs@4.4.0`): tidak dipakai langsung oleh Kasdapur (UUID selalu menggunakan `crypto.randomUUID()` bawaan Node.js).

@@ -29,7 +29,7 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
-  serverExternalPackages: ['sharp', 'pino'],
+  serverExternalPackages: ['sharp', 'pino', 'exceljs'],
   async headers() {
     return [
       {
