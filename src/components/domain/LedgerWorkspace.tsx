@@ -82,6 +82,7 @@ export interface LedgerWorkspaceProps {
   initialRows: readonly SerializedLedgerRow[];
   initialSummary: SerializedPeriodSummary;
   reviewQueueCount?: number;
+  currentUserRole?: 'admin' | 'maker' | 'approver' | 'viewer';
 }
 
 type PanelMode =
@@ -136,7 +137,9 @@ export function LedgerWorkspace({
   initialRows,
   initialSummary,
   reviewQueueCount = 0,
+  currentUserRole = 'maker',
 }: LedgerWorkspaceProps) {
+  const canWrite = currentUserRole === 'admin' || currentUserRole === 'maker';
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [rows, setRows] = useState<readonly SerializedLedgerRow[]>(initialRows);
@@ -639,20 +642,22 @@ export function LedgerWorkspace({
                     {p.label} {p.status === 'locked' ? '(Terkunci)' : '(Aktif)'}
                   </option>
                 ))}
-                <option value="__add_new__">+ Buka Periode Baru...</option>
+                {canWrite && <option value="__add_new__">+ Buka Periode Baru...</option>}
               </select>
             </div>
 
-            <button
-              type="button"
-              onClick={() => {
-                setAddPeriodError(null);
-                setShowAddPeriodModal(true);
-              }}
-              className="inline-flex min-h-[44px] sm:min-h-0 items-center gap-1 px-1 text-xs font-medium text-[var(--accent)] hover:underline rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)]"
-            >
-              + Periode Baru
-            </button>
+            {canWrite && (
+              <button
+                type="button"
+                onClick={() => {
+                  setAddPeriodError(null);
+                  setShowAddPeriodModal(true);
+                }}
+                className="inline-flex min-h-[44px] sm:min-h-0 items-center gap-1 px-1 text-xs font-medium text-[var(--accent)] hover:underline rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)]"
+              >
+                + Periode Baru
+              </button>
+            )}
           </div>
           <p className="text-xs text-[var(--ink-muted)] leading-relaxed">
             Buku kas {kitchen.periodLabel}, PJ:{' '}
@@ -665,18 +670,20 @@ export function LedgerWorkspace({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <Link
-            href={`/k/${kitchen.id}/review`}
-            className="inline-flex min-h-[44px] sm:min-h-0 h-9 items-center justify-center gap-1.5 rounded-md bg-[var(--accent)] px-3 text-xs font-medium text-white hover:bg-[var(--accent-hover)] transition-colors"
-          >
-            <UploadCloud className="h-4 w-4" aria-hidden="true" />
-            <span>Unggah Bukti</span>
-            {reviewQueueCount > 0 && (
-              <span className="ml-1 rounded-[4px] bg-white/20 px-1.5 py-0.5 text-[10px] font-bold text-white">
-                {reviewQueueCount}
-              </span>
-            )}
-          </Link>
+          {canWrite && (
+            <Link
+              href={`/k/${kitchen.id}/review`}
+              className="inline-flex min-h-[44px] sm:min-h-0 h-9 items-center justify-center gap-1.5 rounded-md bg-[var(--accent)] px-3 text-xs font-medium text-white hover:bg-[var(--accent-hover)] transition-colors"
+            >
+              <UploadCloud className="h-4 w-4" aria-hidden="true" />
+              <span>Unggah Bukti</span>
+              {reviewQueueCount > 0 && (
+                <span className="ml-1 rounded-[4px] bg-white/20 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                  {reviewQueueCount}
+                </span>
+              )}
+            </Link>
+          )}
           <a
             href={`/api/k/${kitchen.id}/export/xlsx?periodId=${kitchen.periodId}`}
             className="inline-flex min-h-[44px] sm:min-h-0 h-9 items-center justify-center gap-1.5 rounded-md border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-xs font-medium text-[var(--ink)] hover:bg-[var(--surface-muted)] transition-colors"
@@ -684,34 +691,38 @@ export function LedgerWorkspace({
             <FileSpreadsheet className="h-3.5 w-3.5 text-[var(--ink-muted)]" aria-hidden="true" />
             <span>Unduh Excel (.xlsx)</span>
           </a>
-          <Button
-            variant="secondary"
-            size="sm"
-            disabled={isLocked}
-            onClick={() => {
-              setEditOpeningError(null);
-              setEditOpeningAmount(summary.openingBalance);
-              setShowEditOpeningModal(true);
-            }}
-          >
-            Ubah Saldo Awal
-          </Button>
-          <Button
-            variant="secondary"
-            size="sm"
-            disabled={isLocked}
-            onClick={() => openCreatePanel('incoming')}
-          >
-            + Catat Dana Masuk
-          </Button>
-          <Button
-            variant="secondary"
-            size="sm"
-            disabled={isLocked}
-            onClick={() => openCreatePanel('outgoing')}
-          >
-            + Transaksi Manual
-          </Button>
+          {canWrite && (
+            <>
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={isLocked}
+                onClick={() => {
+                  setEditOpeningError(null);
+                  setEditOpeningAmount(summary.openingBalance);
+                  setShowEditOpeningModal(true);
+                }}
+              >
+                Ubah Saldo Awal
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={isLocked}
+                onClick={() => openCreatePanel('incoming')}
+              >
+                + Catat Dana Masuk
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={isLocked}
+                onClick={() => openCreatePanel('outgoing')}
+              >
+                + Transaksi Manual
+              </Button>
+            </>
+          )}
         </div>
       </div>
 
@@ -847,7 +858,7 @@ export function LedgerWorkspace({
               <span className="text-xs text-[var(--ink-muted)]">
                 Saldo awal periode
               </span>
-              {!isLocked && (
+              {canWrite && !isLocked && (
                 <button
                   type="button"
                   onClick={() => {
@@ -1131,7 +1142,7 @@ export function LedgerWorkspace({
                 <td className="border-r border-[var(--line-subtle)] px-2.5 py-2 text-xs text-[var(--ink-secondary)] truncate">
                   <div className="flex items-center justify-between gap-1">
                     <span>Saldo awal periode</span>
-                    {!isLocked && (
+                    {canWrite && !isLocked && (
                       <button
                         type="button"
                         aria-label="Ubah saldo awal periode"
@@ -1414,7 +1425,9 @@ export function LedgerWorkspace({
                       ? formKind === 'incoming'
                         ? 'Catat Dana Masuk (Debit)'
                         : 'Tambah Transaksi Manual (Kredit)'
-                      : 'Detail & Edit Transaksi Buku Kas'}
+                      : canWrite
+                        ? 'Detail & Edit Transaksi Buku Kas'
+                        : 'Detail Transaksi Buku Kas'}
                   </h2>
                   <p className="text-xs text-ink-secondary">
                     {kitchen.name}, Periode {kitchen.periodLabel}
@@ -1592,14 +1605,14 @@ export function LedgerWorkspace({
                       label="Tanggal transaksi (WIB)"
                       type="date"
                       required
-                      disabled={isLocked || panel.row.status === 'void'}
+                      disabled={!canWrite || isLocked || panel.row.status === 'void'}
                       value={formDate}
                       onChange={(e) => setFormDate(e.target.value)}
                     />
 
                     <Input
                       label="Nomor referensi"
-                      disabled={isLocked || panel.row.status === 'void'}
+                      disabled={!canWrite || isLocked || panel.row.status === 'void'}
                       value={formRefNo}
                       onChange={(e) => setFormRefNo(e.target.value)}
                     />
@@ -1607,7 +1620,7 @@ export function LedgerWorkspace({
                     <Input
                       label="Deskripsi pembukuan"
                       required
-                      disabled={isLocked || panel.row.status === 'void'}
+                      disabled={!canWrite || isLocked || panel.row.status === 'void'}
                       value={formDesc}
                       onChange={(e) => setFormDesc(e.target.value)}
                     />
@@ -1616,7 +1629,7 @@ export function LedgerWorkspace({
                       label="Nominal Rupiah (bilangan bulat)"
                       required
                       inputMode="numeric"
-                      disabled={isLocked || panel.row.status === 'void'}
+                      disabled={!canWrite || isLocked || panel.row.status === 'void'}
                       value={formAmount}
                       onChange={(e) => setFormAmount(e.target.value)}
                     />
@@ -1624,13 +1637,13 @@ export function LedgerWorkspace({
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                       <Input
                         label="Nomor rekening penerima"
-                        disabled={isLocked || panel.row.status === 'void'}
+                        disabled={!canWrite || isLocked || panel.row.status === 'void'}
                         value={formAccount}
                         onChange={(e) => setFormAccount(e.target.value)}
                       />
                       <Input
                         label="Nama pemilik rekening"
-                        disabled={isLocked || panel.row.status === 'void'}
+                        disabled={!canWrite || isLocked || panel.row.status === 'void'}
                         value={formRecipientName}
                         onChange={(e) => setFormRecipientName(e.target.value)}
                       />
@@ -1639,20 +1652,20 @@ export function LedgerWorkspace({
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                       <Input
                         label="Bank penerima"
-                        disabled={isLocked || panel.row.status === 'void'}
+                        disabled={!canWrite || isLocked || panel.row.status === 'void'}
                         value={formBank}
                         onChange={(e) => setFormBank(e.target.value)}
                       />
                       <Input
                         label="Keterangan (KET)"
-                        disabled={isLocked || panel.row.status === 'void'}
+                        disabled={!canWrite || isLocked || panel.row.status === 'void'}
                         value={formNote}
                         onChange={(e) => setFormNote(e.target.value)}
                       />
                     </div>
                   </form>
 
-                  {panel.row.status !== 'void' && !isLocked ? (
+                  {canWrite && panel.row.status !== 'void' && !isLocked ? (
                     <div className="border-t border-line-subtle pt-3">
                       {!showVoidConfirm ? (
                         <Button
@@ -1716,11 +1729,11 @@ export function LedgerWorkspace({
                   type="submit"
                   form="ledger-create-form"
                   variant="primary"
-                  disabled={isSubmitting || isLocked}
+                  disabled={!canWrite || isSubmitting || isLocked}
                 >
                   {isSubmitting ? 'Menyimpan...' : 'Simpan ke Buku Kas'}
                 </Button>
-              ) : panel.row.status !== 'void' && !isLocked ? (
+              ) : canWrite && panel.row.status !== 'void' && !isLocked ? (
                 <Button
                   type="submit"
                   form="ledger-edit-form"

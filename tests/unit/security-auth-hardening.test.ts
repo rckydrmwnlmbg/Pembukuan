@@ -55,6 +55,7 @@ const mockUpdateUser = vi.fn();
 const mockMaybeSingle = vi.fn();
 
 const mockExchangeCodeForSession = vi.fn();
+const mockVerifyOtp = vi.fn();
 
 vi.mock('@/server/supabase/server', () => ({
   createClient: vi.fn(async () => ({
@@ -63,6 +64,7 @@ vi.mock('@/server/supabase/server', () => ({
       signInWithPassword: mockSignInWithPassword,
       updateUser: mockUpdateUser,
       exchangeCodeForSession: mockExchangeCodeForSession,
+      verifyOtp: mockVerifyOtp,
       mfa: {
         getAuthenticatorAssuranceLevel: mockGetAal,
         listFactors: mockListFactors,
@@ -449,6 +451,107 @@ describe('Security Auth Hardening', () => {
       const res = await authCallbackGet(new Request(url.toString()));
       expect(res.status).toBe(307);
       expect(res.headers.get('location')).toBe(`${ORIGIN}${input}`);
+    });
+
+    it('memverifikasi token_hash type=invite dan default redirect ke /set-password', async () => {
+      mockVerifyOtp.mockResolvedValueOnce({ error: null });
+      const url = new URL('/auth/callback', ORIGIN);
+      url.searchParams.set('token_hash', 'hash-invite-123');
+      url.searchParams.set('type', 'invite');
+
+      const res = await authCallbackGet(new Request(url.toString()));
+      expect(mockVerifyOtp).toHaveBeenCalledWith({
+        token_hash: 'hash-invite-123',
+        type: 'invite',
+      });
+      expect(res.status).toBe(307);
+      expect(res.headers.get('location')).toBe(`${ORIGIN}/set-password`);
+    });
+
+    it('memverifikasi token_hash type=recovery dan default redirect ke /set-password', async () => {
+      mockVerifyOtp.mockResolvedValueOnce({ error: null });
+      const url = new URL('/auth/callback', ORIGIN);
+      url.searchParams.set('token_hash', 'hash-recovery-123');
+      url.searchParams.set('type', 'recovery');
+
+      const res = await authCallbackGet(new Request(url.toString()));
+      expect(mockVerifyOtp).toHaveBeenCalledWith({
+        token_hash: 'hash-recovery-123',
+        type: 'recovery',
+      });
+      expect(res.status).toBe(307);
+      expect(res.headers.get('location')).toBe(`${ORIGIN}/set-password`);
+    });
+
+    it('memverifikasi token_hash type=signup dengan next=/dashboard', async () => {
+      mockVerifyOtp.mockResolvedValueOnce({ error: null });
+      const url = new URL('/auth/callback', ORIGIN);
+      url.searchParams.set('token_hash', 'hash-signup-123');
+      url.searchParams.set('type', 'signup');
+      url.searchParams.set('next', '/dashboard');
+
+      const res = await authCallbackGet(new Request(url.toString()));
+      expect(mockVerifyOtp).toHaveBeenCalledWith({
+        token_hash: 'hash-signup-123',
+        type: 'signup',
+      });
+      expect(res.status).toBe(307);
+      expect(res.headers.get('location')).toBe(`${ORIGIN}/dashboard`);
+    });
+
+    it('menolak open redirect pada token_hash dengan next=//evil.com', async () => {
+      mockVerifyOtp.mockResolvedValueOnce({ error: null });
+      const url = new URL('/auth/callback', ORIGIN);
+      url.searchParams.set('token_hash', 'hash-invite-123');
+      url.searchParams.set('type', 'invite');
+      url.searchParams.set('next', '//evil.com');
+
+      const res = await authCallbackGet(new Request(url.toString()));
+      expect(res.status).toBe(307);
+      expect(res.headers.get('location')).toBe(`${ORIGIN}/dashboard`);
+    });
+
+    it('menolak type tidak valid tanpa memanggil verifyOtp', async () => {
+      const url = new URL('/auth/callback', ORIGIN);
+      url.searchParams.set('token_hash', 'hash-123');
+      url.searchParams.set('type', 'invalid_type');
+
+      const res = await authCallbackGet(new Request(url.toString()));
+      expect(mockVerifyOtp).not.toHaveBeenCalled();
+      expect(res.status).toBe(307);
+      expect(res.headers.get('location')).toBe(`${ORIGIN}/login?auth_error=link_invalid`);
+    });
+
+    it('mengarahkan ke auth_error=link_invalid saat code/verifyOtp gagal atau parameter kosong', async () => {
+      mockExchangeCodeForSession.mockResolvedValueOnce({
+        error: new Error('expired code'),
+      });
+      const failedCodeRes = await authCallbackGet(
+        new Request(`${ORIGIN}/auth/callback?code=expired`),
+      );
+      expect(failedCodeRes.status).toBe(307);
+      expect(failedCodeRes.headers.get('location')).toBe(
+        `${ORIGIN}/login?auth_error=link_invalid`,
+      );
+
+      mockVerifyOtp.mockResolvedValueOnce({
+        error: new Error('expired token'),
+      });
+      const failedOtpRes = await authCallbackGet(
+        new Request(`${ORIGIN}/auth/callback?token_hash=expired&type=invite`),
+      );
+      expect(failedOtpRes.status).toBe(307);
+      expect(failedOtpRes.headers.get('location')).toBe(
+        `${ORIGIN}/login?auth_error=link_invalid`,
+      );
+
+      const emptyRes = await authCallbackGet(
+        new Request(`${ORIGIN}/auth/callback`),
+      );
+      expect(emptyRes.status).toBe(307);
+      expect(emptyRes.headers.get('location')).toBe(
+        `${ORIGIN}/login?auth_error=link_invalid`,
+      );
     });
   });
 

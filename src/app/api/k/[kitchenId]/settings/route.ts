@@ -13,7 +13,7 @@ const EmptyQuerySchema = z.object({}).strict();
 export const GET = kitchenRoute(
   ['admin', 'maker', 'approver', 'viewer'],
   EmptyQuerySchema,
-  async ({ supabase, user, kitchenId }) => {
+  async ({ supabase, user, kitchenId, role }) => {
     const isDemoUser = isDemoModeEnabled() && user.id === DEMO_USER_ID;
 
     if (!isDemoUser) {
@@ -34,6 +34,7 @@ export const GET = kitchenRoute(
         nextPeriodOpeningBalance: null,
         pendingDraftCount: kitchen.pendingDraftCount,
         needsManualCount: kitchen.needsManualCount,
+        currentUserRole: role,
       });
     }
 
@@ -58,6 +59,7 @@ export const GET = kitchenRoute(
           : null,
       pendingDraftCount: kitchen.pendingDraftCount,
       needsManualCount: kitchen.needsManualCount,
+      currentUserRole: role,
     });
   },
 );
@@ -65,7 +67,7 @@ export const GET = kitchenRoute(
 export const PATCH = kitchenRoute(
   ['admin'],
   UpdateKitchenSettingsBodySchema,
-  async ({ supabase, user, kitchenId, input }) => {
+  async ({ supabase, user, kitchenId, role, input }) => {
     const isDemoUser = isDemoModeEnabled() && user.id === DEMO_USER_ID;
 
     if (!isDemoUser) {
@@ -228,6 +230,7 @@ export const PATCH = kitchenRoute(
         month: kitchen.month,
         periodStatus: kitchen.periodStatus,
         nextPeriodOpeningBalance: null,
+        currentUserRole: role,
       });
     }
 
@@ -254,6 +257,7 @@ export const PATCH = kitchenRoute(
         updated.nextPeriodOpeningBalance !== null
           ? updated.nextPeriodOpeningBalance.toString()
           : null,
+      currentUserRole: role,
     });
   },
 );

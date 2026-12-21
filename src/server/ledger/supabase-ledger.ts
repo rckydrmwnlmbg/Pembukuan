@@ -56,6 +56,7 @@ export interface SupabaseKitchenMeta {
   lastUploadDate: string;
   pendingDraftCount: number;
   needsManualCount: number;
+  role?: 'admin' | 'maker' | 'approver' | 'viewer';
   summary: PeriodBalanceSummary;
 }
 
@@ -121,6 +122,10 @@ export async function listUserKitchens(
     return [];
   }
 
+  const roleByKitchen = new Map<string, 'admin' | 'maker' | 'approver' | 'viewer'>();
+  for (const m of members as Array<{ kitchen_id: string; role: string }>) {
+    roleByKitchen.set(m.kitchen_id, m.role as 'admin' | 'maker' | 'approver' | 'viewer');
+  }
   const kitchenIds = members.map((m) => m.kitchen_id);
 
   const [kitchensRes, bankRes, periodsRes, uploadsRes, summaryRes] = await Promise.all([
@@ -247,6 +252,7 @@ export async function listUserKitchens(
       lastUploadDate: '-',
       pendingDraftCount,
       needsManualCount,
+      role: roleByKitchen.get(k.id),
       summary,
     });
   }

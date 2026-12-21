@@ -31,6 +31,7 @@ export default async function KitchenLedgerPage({
   const { user, supabase } = await requireUser();
 
   let ledgerData;
+  let currentUserRole: 'admin' | 'maker' | 'approver' | 'viewer' = 'viewer';
   let availablePeriods: Array<{
     id: string;
     year: number;
@@ -41,6 +42,17 @@ export default async function KitchenLedgerPage({
 
   if (supabase && user.id !== '00000000-0000-4000-8000-000000000001') {
     try {
+      const { data: memberRow } = await supabase
+        .from('kitchen_members')
+        .select('role')
+        .eq('kitchen_id', kitchenId)
+        .eq('user_id', user.id)
+        .maybeSingle();
+
+      if (memberRow?.role) {
+        currentUserRole = memberRow.role as 'admin' | 'maker' | 'approver' | 'viewer';
+      }
+
       ledgerData = await getSupabaseKitchenLedger(
         supabase,
         kitchenId,
@@ -73,6 +85,9 @@ export default async function KitchenLedgerPage({
       ledgerData = defaultLedgerStore.getKitchenLedger(kitchenId, {
         periodId: selectedPeriodId,
       });
+      if (user.id === '00000000-0000-4000-8000-000000000001') {
+        currentUserRole = 'admin';
+      }
     } catch {
       notFound();
     }
@@ -188,6 +203,7 @@ export default async function KitchenLedgerPage({
         initialRows={serializedRows}
         initialSummary={serializedSummary}
         reviewQueueCount={reviewQueueCount}
+        currentUserRole={currentUserRole}
       />
     </div>
   );

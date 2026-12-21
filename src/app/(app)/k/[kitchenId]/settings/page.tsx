@@ -26,6 +26,7 @@ import {
 } from '@/components/ui/Dialog';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { formatRupiahNumber, formatPeriodLabel } from '@/lib/format';
+import { ROLE_OPTIONS } from '@/lib/roles';
 
 interface KitchenSettingsData {
   id: string;
@@ -43,6 +44,7 @@ interface KitchenSettingsData {
   nextPeriodOpeningBalance: string | null;
   pendingDraftCount: number;
   needsManualCount: number;
+  currentUserRole?: 'admin' | 'maker' | 'approver' | 'viewer';
 }
 
 interface KitchenSummaryData {
@@ -88,7 +90,7 @@ export default function KitchenSettingsPage({
   const [newMemberEmail, setNewMemberEmail] = useState('');
   const [newMemberRole, setNewMemberRole] = useState<
     'admin' | 'maker' | 'approver' | 'viewer'
-  >('approver');
+  >('admin');
   const [memberLoading, setMemberLoading] = useState(false);
   const [memberError, setMemberError] = useState<string | null>(null);
   const [memberSuccess, setMemberSuccess] = useState<string | null>(null);
@@ -249,7 +251,6 @@ export default function KitchenSettingsPage({
         const [setRes, legRes] = await Promise.all([
           fetch(`/api/k/${kitchenId}/settings`),
           fetch(`/api/k/${kitchenId}/transactions?limit=1`),
-          fetchMembers(),
         ]);
 
         if (!setRes.ok) {
@@ -266,6 +267,10 @@ export default function KitchenSettingsPage({
         setInitialOpeningBalance(setData.openingBalance);
         setPeriodYear(setData.year);
         setPeriodMonth(setData.month);
+
+        if (setData.currentUserRole === 'admin') {
+          await fetchMembers();
+        }
 
         if (legRes.ok) {
           const legData = await legRes.json();
@@ -526,6 +531,9 @@ export default function KitchenSettingsPage({
     );
   }
 
+  const currentUserRole = settings.currentUserRole ?? 'viewer';
+  const isAdmin = currentUserRole === 'admin';
+  const canOperate = currentUserRole === 'admin' || currentUserRole === 'maker';
   const isLocked = settings.periodStatus === 'locked';
   const totalDrafts = settings.pendingDraftCount + settings.needsManualCount;
 
@@ -600,7 +608,7 @@ export default function KitchenSettingsPage({
             lastTxDate={`28 ${formatPeriodLabel(settings.year, settings.month)}`}
             draftCount={totalDrafts}
             variant="full"
-            canLock={!isLocked}
+            canLock={!isLocked && canOperate}
             onLockClick={() => setShowLockModal(true)}
           />
         </div>
@@ -644,22 +652,24 @@ export default function KitchenSettingsPage({
                   <p>1. <strong>Kunci Periode</strong>: Setelah semua transaksi bulan ini selesai dicatat, kunci periode agar data tidak berubah.</p>
                   <p>2. <strong>Buka Periode Berikutnya</strong>: Sistem akan membawa Saldo Akhir saat ini (<strong>Rp {formatRupiahNumber(BigInt(summary.closingBalance))}</strong>) menjadi Saldo Awal bulan berikutnya otomatis.</p>
                 </div>
-                <div className="flex flex-wrap items-center gap-3">
-                  <button
-                    type="button"
-                    onClick={() => setShowLockModal(true)}
-                    className="inline-flex items-center gap-2 px-4 py-2 rounded-md bg-[var(--surface)] border border-[var(--line)] text-xs font-semibold text-[var(--ink)] hover:bg-[var(--surface-muted)] transition-colors"
-                  >
-                    <Lock className="w-3.5 h-3.5 text-[var(--warn)]" aria-hidden="true" />
-                    Kunci Periode Ini & Siapkan Transisi
-                  </button>
-                  <Link
-                    href={`/k/${kitchenId}/ledger`}
-                    className="inline-flex items-center gap-1.5 text-xs text-[var(--accent)] hover:underline"
-                  >
-                    Atau buka periode baru langsung dari menu Buku Kas
-                  </Link>
-                </div>
+                {canOperate && (
+                  <div className="flex flex-wrap items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() => setShowLockModal(true)}
+                      className="inline-flex items-center gap-2 px-4 py-2 rounded-md bg-[var(--surface)] border border-[var(--line)] text-xs font-semibold text-[var(--ink)] hover:bg-[var(--surface-muted)] transition-colors"
+                    >
+                      <Lock className="w-3.5 h-3.5 text-[var(--warn)]" aria-hidden="true" />
+                      Kunci Periode Ini & Siapkan Transisi
+                    </button>
+                    <Link
+                      href={`/k/${kitchenId}/ledger`}
+                      className="inline-flex items-center gap-1.5 text-xs text-[var(--accent)] hover:underline"
+                    >
+                      Atau buka periode baru langsung dari menu Buku Kas
+                    </Link>
+                  </div>
+                )}
               </div>
             ) : (
               <div className="space-y-3 w-full">
@@ -678,26 +688,32 @@ export default function KitchenSettingsPage({
                   siap terbawa ke periode berikutnya.
                 </p>
 
-                <div className="flex flex-wrap items-center gap-3">
-                  <button
-                    type="button"
-                    onClick={handleTransitionPeriod}
-                    disabled={actionLoading}
-                    className="inline-flex items-center gap-2 px-4 py-2 rounded-md bg-[var(--accent)] text-xs font-semibold text-[var(--ink-on-accent)] hover:opacity-90 disabled:opacity-50 transition-opacity"
-                  >
-                    <Calendar className="w-3.5 h-3.5" aria-hidden="true" />
-                    Buka Periode Baru ({settings.month === 12 ? 1 : settings.month + 1}/{settings.month === 12 ? settings.year + 1 : settings.year})
-                  </button>
+                {(canOperate || isAdmin) && (
+                  <div className="flex flex-wrap items-center gap-3">
+                    {canOperate && (
+                      <button
+                        type="button"
+                        onClick={handleTransitionPeriod}
+                        disabled={actionLoading}
+                        className="inline-flex items-center gap-2 px-4 py-2 rounded-md bg-[var(--accent)] text-xs font-semibold text-[var(--ink-on-accent)] hover:opacity-90 disabled:opacity-50 transition-opacity"
+                      >
+                        <Calendar className="w-3.5 h-3.5" aria-hidden="true" />
+                        Buka Periode Baru ({settings.month === 12 ? 1 : settings.month + 1}/{settings.month === 12 ? settings.year + 1 : settings.year})
+                      </button>
+                    )}
 
-                  <button
-                    type="button"
-                    onClick={() => setShowUnlockModal(true)}
-                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-md border border-[var(--line)] bg-[var(--surface)] text-xs font-medium text-[var(--ink-muted)] hover:text-[var(--ink)] hover:bg-[var(--surface-muted)] transition-colors"
-                  >
-                    <Unlock className="w-3.5 h-3.5" aria-hidden="true" />
-                    Buka Kembali (Khusus Admin)
-                  </button>
-                </div>
+                    {isAdmin && (
+                      <button
+                        type="button"
+                        onClick={() => setShowUnlockModal(true)}
+                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-md border border-[var(--line)] bg-[var(--surface)] text-xs font-medium text-[var(--ink-muted)] hover:text-[var(--ink)] hover:bg-[var(--surface-muted)] transition-colors"
+                      >
+                        <Unlock className="w-3.5 h-3.5" aria-hidden="true" />
+                        Buka Kembali (Khusus Admin)
+                      </button>
+                    )}
+                  </div>
+                )}
               </div>
             )}
           </div>
@@ -715,6 +731,11 @@ export default function KitchenSettingsPage({
               Satu dapur memiliki tepat satu nomor rekening bank yang
               terenkripsi secara aman.
             </p>
+            {!isAdmin && (
+              <p className="mt-2 rounded-md border border-[var(--line)] bg-[var(--surface-muted)] px-3 py-2 text-xs text-[var(--ink-muted)]">
+                Mode baca saja. Hanya Admin (Penuh) yang dapat mengubah pengaturan dapur.
+              </p>
+            )}
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
@@ -729,9 +750,10 @@ export default function KitchenSettingsPage({
                 id="kitchen-name"
                 type="text"
                 required
+                disabled={!isAdmin}
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                className="w-full rounded-md border border-[var(--line)] bg-[var(--surface)] px-3 py-2 text-xs text-[var(--ink)] focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
+                className="w-full rounded-md border border-[var(--line)] bg-[var(--surface)] px-3 py-2 text-xs text-[var(--ink)] disabled:opacity-60 focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
               />
             </div>
 
@@ -746,9 +768,10 @@ export default function KitchenSettingsPage({
                 id="kitchen-code"
                 type="text"
                 required
+                disabled={!isAdmin}
                 value={code}
                 onChange={(e) => setCode(e.target.value)}
-                className="w-full rounded-md border border-[var(--line)] bg-[var(--surface)] px-3 py-2 text-xs font-mono text-[var(--ink)] focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
+                className="w-full rounded-md border border-[var(--line)] bg-[var(--surface)] px-3 py-2 text-xs font-mono text-[var(--ink)] disabled:opacity-60 focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
               />
             </div>
 
@@ -763,9 +786,10 @@ export default function KitchenSettingsPage({
                 id="kitchen-pj"
                 type="text"
                 required
+                disabled={!isAdmin}
                 value={pjName}
                 onChange={(e) => setPjName(e.target.value)}
-                className="w-full rounded-md border border-[var(--line)] bg-[var(--surface)] px-3 py-2 text-xs text-[var(--ink)] focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
+                className="w-full rounded-md border border-[var(--line)] bg-[var(--surface)] px-3 py-2 text-xs text-[var(--ink)] disabled:opacity-60 focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
               />
             </div>
 
@@ -780,9 +804,10 @@ export default function KitchenSettingsPage({
                 id="kitchen-bank-code"
                 type="text"
                 required
+                disabled={!isAdmin}
                 value={bankCode}
                 onChange={(e) => setBankCode(e.target.value.toUpperCase())}
-                className="w-full rounded-md border border-[var(--line)] bg-[var(--surface)] px-3 py-2 text-xs uppercase font-mono text-[var(--ink)] focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
+                className="w-full rounded-md border border-[var(--line)] bg-[var(--surface)] px-3 py-2 text-xs uppercase font-mono text-[var(--ink)] disabled:opacity-60 focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
               />
             </div>
 
@@ -800,10 +825,11 @@ export default function KitchenSettingsPage({
                 <input
                   id="kitchen-account-no"
                   type="text"
+                  disabled={!isAdmin}
                   placeholder="Ketik nomor rekening baru untuk mengubah..."
                   value={newAccountNo}
                   onChange={(e) => setNewAccountNo(e.target.value)}
-                  className="w-full rounded-md border border-[var(--line)] bg-[var(--surface)] px-3 py-2 text-xs font-mono text-[var(--ink)] focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
+                  className="w-full rounded-md border border-[var(--line)] bg-[var(--surface)] px-3 py-2 text-xs font-mono text-[var(--ink)] disabled:opacity-60 focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
                 />
               </div>
             </div>
@@ -819,11 +845,12 @@ export default function KitchenSettingsPage({
                 id="kitchen-admin-fee"
                 type="text"
                 required
+                disabled={!isAdmin}
                 value={adminFeeDefault}
                 onChange={(e) =>
                   setAdminFeeDefault(e.target.value.replace(/\D/g, ''))
                 }
-                className="w-full rounded-md border border-[var(--line)] bg-[var(--surface)] px-3 py-2 text-xs tabular-nums text-[var(--ink)] focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
+                className="w-full rounded-md border border-[var(--line)] bg-[var(--surface)] px-3 py-2 text-xs tabular-nums text-[var(--ink)] disabled:opacity-60 focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
               />
             </div>
 
@@ -837,11 +864,12 @@ export default function KitchenSettingsPage({
               <input
                 id="kitchen-opening-balance"
                 type="text"
+                disabled={!isAdmin}
                 value={initialOpeningBalance}
                 onChange={(e) =>
                   setInitialOpeningBalance(e.target.value.replace(/\D/g, ''))
                 }
-                className="w-full rounded-md border border-[var(--line)] bg-[var(--surface)] px-3 py-2 text-xs tabular-nums text-[var(--ink)] focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
+                className="w-full rounded-md border border-[var(--line)] bg-[var(--surface)] px-3 py-2 text-xs tabular-nums text-[var(--ink)] disabled:opacity-60 focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
               />
             </div>
 
@@ -854,7 +882,7 @@ export default function KitchenSettingsPage({
               </label>
               <select
                 id="kitchen-period-month"
-                disabled={isLocked}
+                disabled={isLocked || !isAdmin}
                 value={periodMonth}
                 onChange={(e) => setPeriodMonth(Number(e.target.value))}
                 className="w-full rounded-md border border-[var(--line)] bg-[var(--surface)] px-3 py-2 text-xs text-[var(--ink)] disabled:opacity-50 focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
@@ -886,7 +914,7 @@ export default function KitchenSettingsPage({
                 type="number"
                 min={2020}
                 max={2050}
-                disabled={isLocked}
+                disabled={isLocked || !isAdmin}
                 value={periodYear}
                 onChange={(e) => setPeriodYear(Number(e.target.value))}
                 className="w-full rounded-md border border-[var(--line)] bg-[var(--surface)] px-3 py-2 text-xs tabular-nums text-[var(--ink)] disabled:opacity-50 focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
@@ -894,18 +922,21 @@ export default function KitchenSettingsPage({
             </div>
           </div>
 
-          <div className="pt-2 flex justify-end">
-            <button
-              type="submit"
-              disabled={saving}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-md bg-[var(--accent)] text-xs font-semibold text-[var(--ink-on-accent)] hover:opacity-90 disabled:opacity-50 transition-opacity"
-            >
-              <Save className="w-3.5 h-3.5" aria-hidden="true" />
-              {saving ? 'Menyimpan...' : 'Simpan Pengaturan'}
-            </button>
-          </div>
+          {isAdmin && (
+            <div className="pt-2 flex justify-end">
+              <button
+                type="submit"
+                disabled={saving}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-md bg-[var(--accent)] text-xs font-semibold text-[var(--ink-on-accent)] hover:opacity-90 disabled:opacity-50 transition-opacity"
+              >
+                <Save className="w-3.5 h-3.5" aria-hidden="true" />
+                {saving ? 'Menyimpan...' : 'Simpan Pengaturan'}
+              </button>
+            </div>
+          )}
         </form>
 
+        {isAdmin && (
         <div className="bg-[var(--surface)] border border-[var(--line)] rounded-lg p-5 space-y-4">
           <div className="border-b border-[var(--line)] pb-3 flex items-center justify-between">
             <div>
@@ -972,10 +1003,11 @@ export default function KitchenSettingsPage({
                 }
                 className="sm:col-span-3 rounded-md border border-[var(--line-strong)] bg-[var(--surface)] px-2 py-1.5 text-xs text-[var(--ink)] focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
               >
-                <option value="approver">Pengawas (Approver)</option>
-                <option value="maker">Maker (Staf Keuangan)</option>
-                <option value="viewer">Viewer (Hanya Baca)</option>
-                <option value="admin">Admin (Pemilik Dapur)</option>
+                {ROLE_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
               </select>
               <button
                 type="submit"
@@ -1023,10 +1055,11 @@ export default function KitchenSettingsPage({
                     }
                     className="w-full rounded border border-[var(--line-strong)] bg-[var(--surface)] px-2.5 py-2 text-xs font-medium text-[var(--ink)] focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
                   >
-                    <option value="admin">Admin (Penuh)</option>
-                    <option value="maker">Maker (Operasional)</option>
-                    <option value="approver">Pengawas (Approver)</option>
-                    <option value="viewer">Viewer (Baca Saja)</option>
+                    {ROLE_OPTIONS.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
                   </select>
                 </div>
                 <div className="flex items-center justify-end gap-2 pt-1 border-t border-[var(--line)]">
@@ -1091,10 +1124,11 @@ export default function KitchenSettingsPage({
                         }
                         className="rounded border border-[var(--line-strong)] bg-[var(--surface)] px-2 py-1 text-xs font-medium text-[var(--ink)] focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
                       >
-                        <option value="admin">Admin (Penuh)</option>
-                        <option value="maker">Maker (Operasional)</option>
-                        <option value="approver">Pengawas (Approver)</option>
-                        <option value="viewer">Viewer (Baca Saja)</option>
+                        {ROLE_OPTIONS.map((opt) => (
+                          <option key={opt.value} value={opt.value}>
+                            {opt.label}
+                          </option>
+                        ))}
                       </select>
                     </td>
                     <td className="px-3.5 py-2.5 text-right">
@@ -1139,6 +1173,7 @@ export default function KitchenSettingsPage({
             </table>
           </div>
         </div>
+        )}
 
         <Dialog
           open={showLockModal}

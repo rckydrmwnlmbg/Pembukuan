@@ -32,6 +32,10 @@ export default function LoginPage() {
         setSuccessMsg('Email berhasil dikonfirmasi. Silakan masuk dengan akun Anda.');
       } else if (params.get('password_updated') === 'true') {
         setSuccessMsg('Kata sandi berhasil diperbarui. Silakan masuk dengan kata sandi baru Anda.');
+      } else if (params.get('auth_error') === 'link_invalid') {
+        setErrorMsg(
+          'Tautan konfirmasi atau undangan tidak valid atau sudah kedaluwarsa. Minta admin dapur mengirim ulang undangan.',
+        );
       }
     }
   }, []);

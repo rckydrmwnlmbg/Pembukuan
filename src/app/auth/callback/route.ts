@@ -1,7 +1,17 @@
 import { NextResponse } from 'next/server';
+import type { EmailOtpType } from '@supabase/supabase-js';
 import { createClient } from '@/server/supabase/server';
 
 export const dynamic = 'force-dynamic';
+
+const ALLOWED_OTP_TYPES = new Set<EmailOtpType>([
+  'invite',
+  'signup',
+  'recovery',
+  'magiclink',
+  'email_change',
+  'email',
+]);
 
 function hasControlChar(value: string): boolean {
   for (let i = 0; i < value.length; i += 1) {
@@ -51,8 +61,16 @@ function sanitizeNextPath(next: string | null, origin: string): string {
 export async function GET(request: Request) {
   const requestUrl = new URL(request.url);
   const code = requestUrl.searchParams.get('code');
+  const tokenHash = requestUrl.searchParams.get('token_hash');
+  const rawType = requestUrl.searchParams.get('type');
   const origin = requestUrl.origin;
-  const next = sanitizeNextPath(requestUrl.searchParams.get('next'), origin);
+
+  const rawNext =
+    requestUrl.searchParams.get('next') ??
+    (rawType === 'invite' || rawType === 'recovery'
+      ? '/set-password'
+      : '/dashboard');
+  const next = sanitizeNextPath(rawNext, origin);
 
   if (code) {
     try {
@@ -62,9 +80,22 @@ export async function GET(request: Request) {
         return NextResponse.redirect(`${origin}${next}`);
       }
     } catch {
-      // Abaikan dan alihkan ke login
+      // Jatuh ke redirect link_invalid di bawah
+    }
+  } else if (tokenHash && rawType && ALLOWED_OTP_TYPES.has(rawType as EmailOtpType)) {
+    try {
+      const supabase = await createClient();
+      const { error } = await supabase.auth.verifyOtp({
+        token_hash: tokenHash,
+        type: rawType as EmailOtpType,
+      });
+      if (!error) {
+        return NextResponse.redirect(`${origin}${next}`);
+      }
+    } catch {
+      // Jatuh ke redirect link_invalid di bawah
     }
   }
 
-  return NextResponse.redirect(`${origin}/login?confirmed=true`);
+  return NextResponse.redirect(`${origin}/login?auth_error=link_invalid`);
 }

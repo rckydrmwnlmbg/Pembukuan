@@ -17,11 +17,14 @@ import { AddKitchenModal } from '@/components/domain/AddKitchenModal';
 
 export interface DashboardKitchenItem extends Omit<DemoKitchen, 'entries'> {
   summary: PeriodBalanceSummary;
+  currentUserRole?: 'admin' | 'maker' | 'approver' | 'viewer';
 }
 
 export interface DashboardSummaryProps {
   kitchens: readonly DashboardKitchenItem[];
   selectedPeriodLabel?: string;
+  canCreateKitchen?: boolean;
+  canUploadPrimary?: boolean;
 }
 
 /**
@@ -31,6 +34,8 @@ export interface DashboardSummaryProps {
 export function DashboardSummary({
   kitchens,
   selectedPeriodLabel = 'Maret 2026',
+  canCreateKitchen = true,
+  canUploadPrimary = true,
 }: DashboardSummaryProps) {
   const router = useRouter();
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
@@ -99,16 +104,18 @@ export function DashboardSummary({
             <span className="font-medium text-[var(--ink)]">{selectedPeriodLabel}</span>
           </div>
 
-          <button
-            type="button"
-            onClick={() => setIsAddModalOpen(true)}
-            className="inline-flex min-h-[44px] sm:min-h-0 items-center gap-1.5 px-3 py-1.5 rounded-md border border-[var(--line-strong)] bg-[var(--surface)] text-xs font-medium text-[var(--ink)] hover:bg-[var(--surface-muted)] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)]"
-          >
-            <Plus className="w-3.5 h-3.5 text-[var(--accent)]" aria-hidden="true" />
-            Tambah dapur
-          </button>
+          {canCreateKitchen && (
+            <button
+              type="button"
+              onClick={() => setIsAddModalOpen(true)}
+              className="inline-flex min-h-[44px] sm:min-h-0 items-center gap-1.5 px-3 py-1.5 rounded-md border border-[var(--line-strong)] bg-[var(--surface)] text-xs font-medium text-[var(--ink)] hover:bg-[var(--surface-muted)] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)]"
+            >
+              <Plus className="w-3.5 h-3.5 text-[var(--accent)]" aria-hidden="true" />
+              Tambah dapur
+            </button>
+          )}
 
-          {kitchens[0] && (
+          {canUploadPrimary && kitchens[0] && (
             <Link
               href={`/k/${kitchens[0].id}/review`}
               className="inline-flex min-h-[44px] sm:min-h-0 items-center gap-1.5 px-3 py-1.5 rounded-md bg-[var(--accent)] text-xs font-medium text-[var(--ink-on-accent)] hover:bg-[var(--accent-hover)] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)]"
@@ -184,14 +191,16 @@ export function DashboardSummary({
             <p className="text-xs text-[var(--ink-muted)]">
               Belum ada dapur yang terdaftar. Buat dapur pertama Anda untuk mulai mencatat buku kas.
             </p>
-            <button
-              type="button"
-              onClick={() => setIsAddModalOpen(true)}
-              className="inline-flex min-h-[44px] sm:min-h-0 items-center gap-1.5 px-4 py-2 rounded-md bg-[var(--accent)] text-xs font-medium text-white hover:bg-[var(--accent-hover)] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)]"
-            >
-              <Plus className="w-4 h-4" aria-hidden="true" />
-              Tambah dapur pertama
-            </button>
+            {canCreateKitchen && (
+              <button
+                type="button"
+                onClick={() => setIsAddModalOpen(true)}
+                className="inline-flex min-h-[44px] sm:min-h-0 items-center gap-1.5 px-4 py-2 rounded-md bg-[var(--accent)] text-xs font-medium text-white hover:bg-[var(--accent-hover)] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)]"
+              >
+                <Plus className="w-4 h-4" aria-hidden="true" />
+                Tambah dapur pertama
+              </button>
+            )}
           </div>
         ) : (
           <div className="overflow-x-auto">

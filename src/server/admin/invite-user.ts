@@ -13,9 +13,15 @@ export interface InviteUserResult {
   invitedAt: string;
 }
 
+export interface InviteUserMetadata {
+  appName?: string;
+  roleLabel?: string;
+}
+
 export async function inviteUserByEmail(
   email: string,
   redirectTo?: string,
+  metadata?: InviteUserMetadata,
 ): Promise<InviteUserResult> {
   const cleanEmail = email.trim().toLowerCase();
   if (!cleanEmail || !cleanEmail.includes('@')) {
@@ -24,10 +30,14 @@ export async function inviteUserByEmail(
 
   const adminClient = createAdminClient();
 
-  const options: { redirectTo?: string } = {};
+  const options: { redirectTo?: string; data?: Record<string, string> } = {};
   if (redirectTo) {
     options.redirectTo = redirectTo;
   }
+  options.data = {
+    app_name: metadata?.appName ?? 'Kasdapur',
+    ...(metadata?.roleLabel ? { role_label: metadata.roleLabel } : {}),
+  };
 
   const { data, error } = await adminClient.auth.admin.inviteUserByEmail(
     cleanEmail,

@@ -41,6 +41,7 @@ export default async function DashboardPage({
         pendingDraftCount: k.pendingDraftCount,
         needsManualCount: k.needsManualCount,
         lastUploadDate: k.lastUploadDate,
+        currentUserRole: k.role,
         summary: k.summary,
       }));
     } catch {
@@ -50,7 +51,10 @@ export default async function DashboardPage({
 
   // Fallback hanya untuk sesi pengujian demo
   if (kitchens.length === 0 && user.id === '00000000-0000-4000-8000-000000000001') {
-    kitchens = defaultLedgerStore.listKitchenMeta();
+    kitchens = defaultLedgerStore.listKitchenMeta().map((k) => ({
+      ...k,
+      currentUserRole: 'admin' as const,
+    }));
   }
 
   // Jika ada dapur dan tidak meminta tampilan daftar ringkasan, langsung buka Buku Kas dapur utama
@@ -63,9 +67,22 @@ export default async function DashboardPage({
     ? formatPeriodLabel(primaryKitchen.year, primaryKitchen.month)
     : formatPeriodLabel(new Date().getFullYear(), new Date().getMonth() + 1);
 
+  const canCreateKitchen =
+    kitchens.length === 0 ||
+    kitchens.some((k) => k.currentUserRole === 'admin');
+  const canUploadPrimary =
+    kitchens.length > 0 &&
+    (kitchens[0]?.currentUserRole === 'admin' ||
+      kitchens[0]?.currentUserRole === 'maker');
+
   return (
     <div className="space-y-6">
-      <DashboardSummary kitchens={kitchens} selectedPeriodLabel={activePeriodLabel} />
+      <DashboardSummary
+        kitchens={kitchens}
+        selectedPeriodLabel={activePeriodLabel}
+        canCreateKitchen={canCreateKitchen}
+        canUploadPrimary={canUploadPrimary}
+      />
     </div>
   );
 }

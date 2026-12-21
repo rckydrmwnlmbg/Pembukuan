@@ -9,6 +9,7 @@ import { createAdminClient } from '@/server/supabase/admin';
 import { inviteUserByEmail } from '@/server/admin/invite-user';
 import { HttpError } from '@/server/http/errors';
 import { isDemoModeEnabled } from '@/server/env';
+import { getRoleLabel } from '@/lib/roles';
 
 export const dynamic = 'force-dynamic';
 
@@ -127,9 +128,14 @@ export const POST = kitchenRoute(
     let targetUserId = await findUserIdByEmail(adminClient, cleanEmail);
     let isInvitedNew = false;
 
+    const roleLabel = getRoleLabel(input.role);
+
     if (!targetUserId) {
       const redirectUrl = buildInviteRedirectUrl(req);
-      const inviteRes = await inviteUserByEmail(cleanEmail, redirectUrl);
+      const inviteRes = await inviteUserByEmail(cleanEmail, redirectUrl, {
+        appName: 'Kasdapur',
+        roleLabel,
+      });
       targetUserId = inviteRes.userId;
       isInvitedNew = true;
     }
@@ -167,8 +173,8 @@ export const POST = kitchenRoute(
     return Response.json({
       success: true,
       message: isInvitedNew
-        ? `Undangan resmi telah dikirim ke surel ${input.email} untuk menetapkan kata sandi (sebagai ${input.role}).`
-        : `Berhasil menambahkan ${input.email} sebagai ${input.role}.`,
+        ? `Undangan resmi telah dikirim ke surel ${input.email} untuk menetapkan kata sandi (sebagai ${roleLabel}).`
+        : `Berhasil menambahkan ${input.email} sebagai ${roleLabel}.`,
     });
   },
 );

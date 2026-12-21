@@ -35,9 +35,21 @@ export default async function KitchenReviewPage({ params }: ReviewPageProps) {
 
   let kitchenMeta: ReviewKitchenMeta | undefined;
   let uploads: UploadRecord[] = [];
+  let currentUserRole: 'admin' | 'maker' | 'approver' | 'viewer' = 'viewer';
 
   if (supabase && user.id !== '00000000-0000-4000-8000-000000000001') {
     try {
+      const { data: memberRow } = await supabase
+        .from('kitchen_members')
+        .select('role')
+        .eq('kitchen_id', kitchenId)
+        .eq('user_id', user.id)
+        .maybeSingle();
+
+      if (memberRow?.role) {
+        currentUserRole = memberRow.role as 'admin' | 'maker' | 'approver' | 'viewer';
+      }
+
       const res = await getSupabaseKitchenLedger(supabase, kitchenId);
       kitchenMeta = res.kitchen;
       uploads = await listSupabaseUploads(supabase, kitchenId, 'reviewable');
@@ -51,6 +63,9 @@ export default async function KitchenReviewPage({ params }: ReviewPageProps) {
       const ledgerData = defaultLedgerStore.getKitchenLedger(kitchenId);
       kitchenMeta = ledgerData.kitchen;
       uploads = defaultUploadStore.listKitchenUploads(kitchenId, 'reviewable');
+      if (user.id === '00000000-0000-4000-8000-000000000001') {
+        currentUserRole = 'admin';
+      }
     } catch {
       notFound();
     }
@@ -75,6 +90,7 @@ export default async function KitchenReviewPage({ params }: ReviewPageProps) {
           periodStatus: kitchenMeta.periodStatus,
         }}
         initialUploads={uploads}
+        currentUserRole={currentUserRole}
       />
     </div>
   );

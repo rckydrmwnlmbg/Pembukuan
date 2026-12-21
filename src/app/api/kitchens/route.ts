@@ -139,6 +139,23 @@ export const POST = userRoute(ManageKitchenSchema, async ({ supabase, user, inpu
         throw new HttpError(500, 'Koneksi database tidak tersedia.');
       }
 
+      const { data: existingMembers, error: memberCheckErr } = await supabase
+        .from('kitchen_members')
+        .select('role')
+        .eq('user_id', user.id);
+
+      if (memberCheckErr) {
+        throw new HttpError(500, 'Gagal memverifikasi peran pengguna.');
+      }
+
+      if (
+        existingMembers &&
+        existingMembers.length > 0 &&
+        !existingMembers.some((m) => m.role === 'admin')
+      ) {
+        throw new HttpError(403, 'Hanya Admin (Penuh) yang dapat menambahkan dapur baru.');
+      }
+
       const realCreated = await createSupabaseKitchen(supabase, user.id, {
         name: input.name,
         code: input.code,

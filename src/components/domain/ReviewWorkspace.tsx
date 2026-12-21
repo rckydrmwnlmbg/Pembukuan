@@ -31,12 +31,15 @@ export interface ReviewWorkspaceProps {
     periodStatus: 'open' | 'locked';
   };
   initialUploads: readonly UploadRecord[];
+  currentUserRole?: 'admin' | 'maker' | 'approver' | 'viewer';
 }
 
 export function ReviewWorkspace({
   kitchen,
   initialUploads,
+  currentUserRole = 'maker',
 }: ReviewWorkspaceProps) {
+  const canWrite = currentUserRole === 'admin' || currentUserRole === 'maker';
   const router = useRouter();
   const [queue, setQueue] = useState<UploadRecord[]>(
     initialUploads.filter((u) => u.status !== 'posted'),
@@ -144,7 +147,7 @@ export function ReviewWorkspace({
   // Pintasan papan ketik: ↑/↓ pindah berkas, Ctrl/⌘+Enter simpan dan lanjut (DESIGN.md §8.3)
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
-      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && activeItem) {
+      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && activeItem && canWrite) {
         e.preventDefault();
         const formEl = document.getElementById(
           'review-post-form',
@@ -169,7 +172,7 @@ export function ReviewWorkspace({
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [activeIndex, activeItem, queue.length]);
+  }, [activeIndex, activeItem, canWrite, queue.length]);
 
   function handleUploaded(newRecords: UploadRecord[]) {
     setQueue((prev) => {
@@ -479,11 +482,17 @@ export function ReviewWorkspace({
       </div>
 
       {/* Area Unggah Bukti Transfer (DESIGN.md §5.5) */}
-      <UploadDropzone
-        kitchenId={kitchen.id}
-        kitchenName={kitchen.name}
-        onUploaded={handleUploaded}
-      />
+      {canWrite ? (
+        <UploadDropzone
+          kitchenId={kitchen.id}
+          kitchenName={kitchen.name}
+          onUploaded={handleUploaded}
+        />
+      ) : (
+        <div className="rounded-lg border border-[var(--line)] bg-[var(--surface-muted)] px-4 py-3 text-xs text-[var(--ink-muted)]">
+          Mode baca saja. Hanya Admin (Penuh) atau Maker yang dapat mengunggah, menyunting, dan memposting bukti transfer.
+        </div>
+      )}
 
       {toastMessage ? (
         <div
@@ -790,6 +799,7 @@ export function ReviewWorkspace({
                 onSubmit={(e) => void handlePostSubmit(e)}
                 className="space-y-3.5"
               >
+                <fieldset disabled={!canWrite} className="space-y-3.5 disabled:opacity-75">
                 <div
                   className={
                     isLowConfidence('txDate')
@@ -992,6 +1002,7 @@ export function ReviewWorkspace({
                     />
                   ) : null}
                 </div>
+                </fieldset>
               </form>
             </section>
           </div>
@@ -1009,14 +1020,16 @@ export function ReviewWorkspace({
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
-                <Button
-                  type="button"
-                  variant="danger"
-                  disabled={isSubmitting || isRejecting || isBatchPosting}
-                  onClick={() => setShowRejectConfirm(true)}
-                >
-                  Tolak Berkas
-                </Button>
+                {canWrite && (
+                  <Button
+                    type="button"
+                    variant="danger"
+                    disabled={isSubmitting || isRejecting || isBatchPosting}
+                    onClick={() => setShowRejectConfirm(true)}
+                  >
+                    Tolak Berkas
+                  </Button>
+                )}
                 <Button
                   variant="secondary"
                   disabled={queue.length <= 1 || isBatchPosting}
@@ -1026,7 +1039,7 @@ export function ReviewWorkspace({
                 >
                   Lewati
                 </Button>
-                {queue.length > 1 && (
+                {canWrite && queue.length > 1 && (
                   <Button
                     type="button"
                     variant="secondary"
@@ -1043,24 +1056,26 @@ export function ReviewWorkspace({
                       : `Posting Semua (${queue.length})`}
                   </Button>
                 )}
-                <Button
-                  type="submit"
-                  form="review-post-form"
-                  variant="primary"
-                  disabled={
-                    isSubmitting ||
-                    isRejecting ||
-                    isBatchPosting ||
-                    kitchen.periodStatus === 'locked'
-                  }
-                >
-                  <span>{isSubmitting ? 'Menyimpan...' : 'Simpan dan lanjut'}</span>
-                  {!isSubmitting && (
-                    <kbd className="ml-1.5 rounded bg-white/20 px-1.5 py-0.5 text-[10px] font-sans font-medium text-white/90">
-                      Ctrl+↵
-                    </kbd>
-                  )}
-                </Button>
+                {canWrite && (
+                  <Button
+                    type="submit"
+                    form="review-post-form"
+                    variant="primary"
+                    disabled={
+                      isSubmitting ||
+                      isRejecting ||
+                      isBatchPosting ||
+                      kitchen.periodStatus === 'locked'
+                    }
+                  >
+                    <span>{isSubmitting ? 'Menyimpan...' : 'Simpan dan lanjut'}</span>
+                    {!isSubmitting && (
+                      <kbd className="ml-1.5 rounded bg-white/20 px-1.5 py-0.5 text-[10px] font-sans font-medium text-white/90">
+                        Ctrl+↵
+                      </kbd>
+                    )}
+                  </Button>
+                )}
               </div>
             </div>
           </div>

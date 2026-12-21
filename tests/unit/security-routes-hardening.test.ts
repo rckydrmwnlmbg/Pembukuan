@@ -110,7 +110,7 @@ vi.mock('@/server/ledger/service', () => ({
 
 import { POST as kitchensPost } from '@/app/api/kitchens/route';
 import { GET as membersGet, POST as membersPost } from '@/app/api/k/[kitchenId]/members/route';
-import { PATCH as settingsPatch } from '@/app/api/k/[kitchenId]/settings/route';
+import { GET as settingsGet, PATCH as settingsPatch } from '@/app/api/k/[kitchenId]/settings/route';
 import { PATCH as txPatch } from '@/app/api/k/[kitchenId]/transactions/[txId]/route';
 import { GET as txGet } from '@/app/api/k/[kitchenId]/transactions/route';
 
@@ -439,6 +439,7 @@ describe('Route hardening security checks', () => {
     expect(mocks.inviteUserByEmail).toHaveBeenCalledWith(
       'new@sintetis.example',
       'https://trusted.kasdapur.example/auth/callback?next=/set-password',
+      { appName: 'Kasdapur', roleLabel: 'Maker (Operasional)' },
     );
     expect(auditInserts[0]?.action).toBe('kitchen_members.insert');
   });
@@ -496,5 +497,122 @@ describe('Route hardening security checks', () => {
 
     expect(res.status).toBe(500);
     expect(mocks.defaultLedgerGet).not.toHaveBeenCalled();
+  });
+
+  it('rejects kitchen create with 403 when user only holds non-admin memberships', async () => {
+    mocks.supabase = {
+      from: (table: string) => {
+        if (table === 'kitchen_members') {
+          return {
+            select: () => ({
+              eq: async () => ({
+                data: [{ role: 'maker' }, { role: 'viewer' }],
+                error: null,
+              }),
+            }),
+          };
+        }
+        throw new Error(`Unexpected table: ${table}`);
+      },
+    };
+
+    const res = await kitchensPost(
+      makeRequest('https://app.kasdapur.example/api/kitchens', 'POST', {
+        action: 'create',
+        name: 'Dapur Baru',
+        code: 'DPR-02',
+        pjName: 'PJ Baru',
+        bankCode: 'BCA',
+        accountNo: '1234567890',
+        openingBalance: '1000000',
+      }),
+    );
+
+    expect(res.status).toBe(403);
+    expect(mocks.createKitchen).not.toHaveBeenCalled();
+  });
+
+  it('allows kitchen create when user has 0 memberships or at least one admin membership', async () => {
+    mocks.createKitchen.mockResolvedValue({
+      id: KITCHEN_ID,
+      periodId: PERIOD_ID,
+    });
+
+    mocks.supabase = {
+      from: () => ({
+        select: () => ({
+          eq: async () => ({ data: [], error: null }),
+        }),
+      }),
+    };
+
+    const firstRes = await kitchensPost(
+      makeRequest('https://app.kasdapur.example/api/kitchens', 'POST', {
+        action: 'create',
+        name: 'Dapur Pertama',
+        code: 'DPR-01',
+        pjName: 'PJ Satu',
+        bankCode: 'BCA',
+        accountNo: '1234567890',
+        openingBalance: '500000',
+      }),
+    );
+    expect(firstRes.status).toBe(200);
+
+    mocks.supabase = {
+      from: () => ({
+        select: () => ({
+          eq: async () => ({
+            data: [{ role: 'viewer' }, { role: 'admin' }],
+            error: null,
+          }),
+        }),
+      }),
+    };
+
+    const adminRes = await kitchensPost(
+      makeRequest('https://app.kasdapur.example/api/kitchens', 'POST', {
+        action: 'create',
+        name: 'Dapur Kedua',
+        code: 'DPR-02',
+        pjName: 'PJ Dua',
+        bankCode: 'BRI',
+        accountNo: '0987654321',
+        openingBalance: '750000',
+      }),
+    );
+    expect(adminRes.status).toBe(200);
+    expect(mocks.createKitchen).toHaveBeenCalledTimes(2);
+  });
+
+  it('returns currentUserRole from GET settings', async () => {
+    mocks.supabase = { __role: 'viewer' };
+    mocks.getKitchenLedger.mockResolvedValue({
+      kitchen: {
+        id: KITCHEN_ID,
+        name: 'Dapur Uji',
+        code: 'DPR-UJI',
+        pjName: 'PJ Uji',
+        bankCode: 'BCA',
+        accountNoLast4: '4321',
+        adminFeeDefault: 6500n,
+        openingBalance: 1000000n,
+        periodId: PERIOD_ID,
+        year: 2026,
+        month: 4,
+        periodStatus: 'open',
+        pendingDraftCount: 0,
+        needsManualCount: 0,
+      },
+    });
+
+    const res = await settingsGet(
+      makeRequest(`https://app.kasdapur.example/api/k/${KITCHEN_ID}/settings`, 'GET'),
+      { params: Promise.resolve({ kitchenId: KITCHEN_ID }) },
+    );
+
+    expect(res.status).toBe(200);
+    const json = (await res.json()) as { currentUserRole?: string };
+    expect(json.currentUserRole).toBe('viewer');
   });
 });
