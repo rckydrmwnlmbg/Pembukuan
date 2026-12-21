@@ -17,6 +17,7 @@ export async function signInAction(formData: {
 }): Promise<{
   success?: boolean;
   needMfa?: boolean;
+  mfaMode?: 'enroll' | 'challenge';
   error?: string;
   isDemo?: boolean;
 }> {
@@ -49,7 +50,7 @@ export async function signInAction(formData: {
       secure: false,
       maxAge: 60 * 60 * 12,
     });
-    return { needMfa: true, isDemo: true };
+    return { needMfa: true, mfaMode: 'challenge', isDemo: true };
   }
 
   try {
@@ -73,10 +74,9 @@ export async function signInAction(formData: {
     const { data: factors } = await supabase.auth.mfa.listFactors();
     const verifiedTotp = factors?.totp?.find((f) => f.status === 'verified');
     if (verifiedTotp) {
-      return { needMfa: true, isDemo: false };
+      return { needMfa: true, mfaMode: 'challenge', isDemo: false };
     }
-    // Tetap wajibkan MFA (mode enroll) meski pengguna belum punya faktor terverifikasi.
-    return { needMfa: true, isDemo: false };
+    return { needMfa: true, mfaMode: 'enroll', isDemo: false };
   } catch {
     return {
       error: 'Gagal menghubungi server autentikasi. Coba lagi beberapa saat lagi.',
@@ -186,7 +186,7 @@ export async function getMfaSetupAction(): Promise<MfaSetupResult> {
       return { mode: 'challenge', error: factorsErr.message };
     }
 
-    const verifiedTotp = factors?.totp?.[0];
+    const verifiedTotp = factors?.totp?.find((f) => f.status === 'verified');
     if (verifiedTotp) {
       return {
         isDemo: false,
@@ -216,11 +216,17 @@ export async function getMfaSetupAction(): Promise<MfaSetupResult> {
       };
     }
 
+    const rawQr = enrollData.totp.qr_code;
+    const utf8Prefix = 'data:image/svg+xml;utf-8,';
+    const normalizedQr = rawQr.startsWith(utf8Prefix)
+      ? `data:image/svg+xml;base64,${Buffer.from(rawQr.slice(utf8Prefix.length), 'utf8').toString('base64')}`
+      : rawQr;
+
     return {
       isDemo: false,
       mode: 'enroll',
       factorId: enrollData.id,
-      qrCode: enrollData.totp.qr_code,
+      qrCode: normalizedQr,
       secret: enrollData.totp.secret,
     };
   } catch (err: unknown) {

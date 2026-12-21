@@ -180,6 +180,44 @@ describe('FR-F1.1 & SECURITY S-01: Penegakan MFA TOTP AAL2 & Alur Pendaftaran', 
       expect(setup.factorId).toBe('existing-factor-uuid');
       expect(setup.qrCode).toBeUndefined();
     });
+
+    it('mengonversi data URI SVG utf-8 menjadi base64 agar simbol # tidak memutus tampilan QR', async () => {
+      const rawSvg = '<svg><path fill="#000"/></svg>';
+      mockGetUser.mockResolvedValueOnce({
+        data: { user: { id: 'new-user-qr-uuid' } },
+        error: null,
+      });
+
+      mockListFactors.mockResolvedValueOnce({
+        data: {
+          all: [],
+          totp: [],
+        },
+        error: null,
+      });
+
+      mockEnroll.mockResolvedValueOnce({
+        data: {
+          id: 'qr-factor-uuid',
+          type: 'totp',
+          totp: {
+            qr_code: `data:image/svg+xml;utf-8,${rawSvg}`,
+            secret: 'JBSWY3DPEHPK3PXP',
+            uri: 'otpauth://totp/Kasdapur?secret=JBSWY3DPEHPK3PXP',
+          },
+        },
+        error: null,
+      });
+
+      const setup = await getMfaSetupAction();
+      expect(setup.mode).toBe('enroll');
+      expect(setup.qrCode?.startsWith('data:image/svg+xml;base64,')).toBe(true);
+      const decoded = Buffer.from(
+        setup.qrCode!.slice('data:image/svg+xml;base64,'.length),
+        'base64',
+      ).toString('utf8');
+      expect(decoded).toBe(rawSvg);
+    });
   });
 
   describe('3. Verifikasi Kode MFA (verifyMfaAction)', () => {
@@ -189,13 +227,6 @@ describe('FR-F1.1 & SECURITY S-01: Penegakan MFA TOTP AAL2 & Alur Pendaftaran', 
     });
 
     it('menolak kode jika verifikasi Supabase challenge gagal', async () => {
-      mockListFactors.mockResolvedValueOnce({
-        data: {
-          totp: [{ id: 'factor-1' }],
-        },
-        error: null,
-      });
-
       mockChallengeAndVerify.mockResolvedValueOnce({
         error: { message: 'Invalid TOTP code' },
       });
@@ -217,7 +248,7 @@ describe('FR-F1.1 & SECURITY S-01: Penegakan MFA TOTP AAL2 & Alur Pendaftaran', 
   });
 
   describe('4. Login Wajibkan MFA (signInAction)', () => {
-    it('selalu mengembalikan needMfa: true dan tidak pernah langsung success tanpa MFA', async () => {
+    it('selalu mengembalikan needMfa: true dan mfaMode: enroll bagi pengguna tanpa TOTP terverifikasi', async () => {
       mockSignInWithPassword.mockResolvedValueOnce({
         data: { user: { id: 'user-uuid', email: 'maker@example.com' } },
         error: null,
@@ -234,6 +265,30 @@ describe('FR-F1.1 & SECURITY S-01: Penegakan MFA TOTP AAL2 & Alur Pendaftaran', 
       });
 
       expect(res.needMfa).toBe(true);
+      expect(res.mfaMode).toBe('enroll');
+      expect(res.success).toBeUndefined();
+    });
+
+    it('mengembalikan mfaMode: challenge bagi pengguna dengan TOTP terverifikasi', async () => {
+      mockSignInWithPassword.mockResolvedValueOnce({
+        data: { user: { id: 'user-enrolled-uuid', email: 'admin@example.com' } },
+        error: null,
+      });
+
+      mockListFactors.mockResolvedValueOnce({
+        data: {
+          totp: [{ id: 'f-1', status: 'verified', factor_type: 'totp' }],
+        },
+        error: null,
+      });
+
+      const res = await signInAction({
+        email: 'admin@example.com',
+        password: 'Password12345!',
+      });
+
+      expect(res.needMfa).toBe(true);
+      expect(res.mfaMode).toBe('challenge');
       expect(res.success).toBeUndefined();
     });
   });

@@ -37,7 +37,7 @@ export default function SetPasswordPage() {
         return;
       }
 
-      window.location.href = '/dashboard';
+      window.location.href = '/login/mfa';
     } catch (err: unknown) {
       setIsLoading(false);
       setErrorMsg(

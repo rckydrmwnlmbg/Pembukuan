@@ -54,14 +54,19 @@ export default function LoginPage() {
 
     try {
       const result = await signInAction({ email, password });
-      setIsLoading(false);
 
       if (result.error) {
+        setIsLoading(false);
         setErrorMsg(result.error);
         return;
       }
 
       if (result.needMfa) {
+        if (result.mfaMode === 'enroll') {
+          window.location.href = '/login/mfa';
+          return;
+        }
+        setIsLoading(false);
         setStep('mfa');
       } else {
         window.location.href = '/dashboard';
