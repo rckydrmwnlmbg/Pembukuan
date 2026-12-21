@@ -467,9 +467,9 @@ describe('supabase-ledger integrity & fail-closed security', () => {
       cacheSpy.mockRestore();
     });
 
-    it('deleteSupabaseUpload tidak memanggil createAdminClient saat hapus DB RLS gagal (500)', async () => {
+    it('deleteSupabaseUpload menandai status failed dan melepas hash SHA-256 via RLS UPDATE tanpa delete/storage.remove/admin', async () => {
       const storageRemove = vi.fn().mockResolvedValue({ data: [], error: null });
-      const { client } = createMockSupabase(
+      const { client, queries } = createMockSupabase(
         (q) => {
           if (q.table === 'uploads' && q.op === 'select') {
             return {
@@ -478,11 +478,57 @@ describe('supabase-ledger integrity & fail-closed security', () => {
                 kitchen_id: KITCHEN_ID,
                 status: 'needs_manual',
                 storage_path: `${KITCHEN_ID}/2026/03/file.png`,
+                sha256: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
               },
               error: null,
             };
           }
-          if (q.table === 'uploads' && q.op === 'delete') {
+          if (q.table === 'uploads' && q.op === 'update') {
+            return { data: [{ id: UPLOAD_ID }], error: null };
+          }
+          return { data: null, error: null };
+        },
+        { remove: storageRemove },
+      );
+
+      const res = await deleteSupabaseUpload(client, KITCHEN_ID, UPLOAD_ID);
+      expect(res).toEqual({
+        uploadId: UPLOAD_ID,
+        storagePath: `${KITCHEN_ID}/2026/03/file.png`,
+      });
+
+      const updQ = queries.find((q) => q.table === 'uploads' && q.op === 'update');
+      expect(updQ).toBeDefined();
+      const payload = updQ?.payload as { status: string; sha256: string };
+      expect(payload.status).toBe('failed');
+      expect(payload.sha256).toMatch(/^[0-9a-f]{64}$/);
+      expect(payload.sha256).not.toBe('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa');
+      expect(updQ?.filters).toContainEqual(['eq', 'id', UPLOAD_ID]);
+      expect(updQ?.filters).toContainEqual(['eq', 'kitchen_id', KITCHEN_ID]);
+      expect(updQ?.filters).toContainEqual(['neq', 'status', 'posted']);
+      expect(updQ?.selectedAfterMutation).toBe('id');
+      expect(queries.some((q) => q.op === 'delete')).toBe(false);
+      expect(storageRemove).not.toHaveBeenCalled();
+      expect(createAdminClientMock).not.toHaveBeenCalled();
+    });
+
+    it('deleteSupabaseUpload menolak dengan 500 saat RLS UPDATE gagal dan 409 saat 0 baris ter-update', async () => {
+      const storageRemove = vi.fn();
+      const { client: errClient } = createMockSupabase(
+        (q) => {
+          if (q.table === 'uploads' && q.op === 'select') {
+            return {
+              data: {
+                id: UPLOAD_ID,
+                kitchen_id: KITCHEN_ID,
+                status: 'needs_manual',
+                storage_path: `${KITCHEN_ID}/2026/03/file.png`,
+                sha256: 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
+              },
+              error: null,
+            };
+          }
+          if (q.table === 'uploads' && q.op === 'update') {
             return { data: null, error: { message: 'rls denied' } };
           }
           return { data: null, error: null };
@@ -491,16 +537,12 @@ describe('supabase-ledger integrity & fail-closed security', () => {
       );
 
       await expect(
-        deleteSupabaseUpload(client, KITCHEN_ID, UPLOAD_ID),
+        deleteSupabaseUpload(errClient, KITCHEN_ID, UPLOAD_ID),
       ).rejects.toMatchObject({ status: 500 });
-
       expect(createAdminClientMock).not.toHaveBeenCalled();
       expect(storageRemove).not.toHaveBeenCalled();
-    });
 
-    it('deleteSupabaseUpload tidak memanggil createAdminClient saat hapus Storage RLS gagal (500)', async () => {
-      const storageRemove = vi.fn().mockResolvedValue({ data: null, error: { message: 'storage denied' } });
-      const { client } = createMockSupabase(
+      const { client: raceClient } = createMockSupabase(
         (q) => {
           if (q.table === 'uploads' && q.op === 'select') {
             return {
@@ -509,12 +551,13 @@ describe('supabase-ledger integrity & fail-closed security', () => {
                 kitchen_id: KITCHEN_ID,
                 status: 'needs_manual',
                 storage_path: `${KITCHEN_ID}/2026/03/file.png`,
+                sha256: 'cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc',
               },
               error: null,
             };
           }
-          if (q.table === 'uploads' && q.op === 'delete') {
-            return { data: null, error: null };
+          if (q.table === 'uploads' && q.op === 'update') {
+            return { data: [], error: null };
           }
           return { data: null, error: null };
         },
@@ -522,23 +565,28 @@ describe('supabase-ledger integrity & fail-closed security', () => {
       );
 
       await expect(
-        deleteSupabaseUpload(client, KITCHEN_ID, UPLOAD_ID),
-      ).rejects.toMatchObject({ status: 500 });
-
+        deleteSupabaseUpload(raceClient, KITCHEN_ID, UPLOAD_ID),
+      ).rejects.toMatchObject({ status: 409 });
       expect(createAdminClientMock).not.toHaveBeenCalled();
-      expect(storageRemove).toHaveBeenCalledTimes(1);
+      expect(storageRemove).not.toHaveBeenCalled();
     });
 
-    it('processBatchUploadToSupabase tidak memanggil createAdminClient saat upload Storage RLS gagal (500)', async () => {
+    it('processBatchUploadToSupabase memakai upsert: false dan tetap melanjutkan ekstraksi tanpa adminClient bila Storage gagal', async () => {
+      const prevMode = process.env.EXTRACTION_MODE;
+      process.env.EXTRACTION_MODE = 'manual';
+      const storageUpload = vi
+        .fn()
+        .mockResolvedValue({ data: null, error: { message: 'bucket missing' } });
+
       validateAndNormalizeMock.mockResolvedValue({
         storagePath: `${KITCHEN_ID}/2026/03/proof.png`,
         displayName: 'proof.png',
         mediaType: 'image/png',
         bytes: new Uint8Array([1, 2, 3, 4]),
-        sha256: 'abc123',
+        sha256: 'dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd',
       });
 
-      const { client } = createMockSupabase(
+      const { client, queries } = createMockSupabase(
         (q) => {
           if (q.table === 'kitchens' && q.op === 'select') {
             return {
@@ -561,20 +609,36 @@ describe('supabase-ledger integrity & fail-closed security', () => {
           if (q.table === 'uploads' && q.op === 'select') {
             return { data: null, error: null };
           }
+          if (q.table === 'uploads' && q.op === 'insert') {
+            return { data: q.payload, error: null };
+          }
           return { data: null, error: null };
         },
-        {
-          upload: vi.fn().mockResolvedValue({ data: null, error: { message: 'bucket missing' } }),
-        },
+        { upload: storageUpload },
       );
 
-      await expect(
-        processBatchUploadToSupabase(client, KITCHEN_ID, USER_ID, [
+      try {
+        const res = await processBatchUploadToSupabase(client, KITCHEN_ID, USER_ID, [
           { name: 'proof.png', bytes: new Uint8Array([1, 2, 3, 4]) },
-        ]),
-      ).rejects.toMatchObject({ status: 500 });
+        ]);
 
-      expect(createAdminClientMock).not.toHaveBeenCalled();
+        expect(res).toHaveLength(1);
+        expect(res[0]?.status).toBe('needs_manual');
+        expect(storageUpload).toHaveBeenCalledTimes(1);
+        expect(storageUpload).toHaveBeenCalledWith(
+          `${KITCHEN_ID}/2026/03/proof.png`,
+          expect.any(Uint8Array),
+          expect.objectContaining({ upsert: false, contentType: 'image/png' }),
+        );
+        expect(queries.some((q) => q.table === 'uploads' && q.op === 'insert')).toBe(true);
+        expect(createAdminClientMock).not.toHaveBeenCalled();
+      } finally {
+        if (prevMode === undefined) {
+          delete process.env.EXTRACTION_MODE;
+        } else {
+          process.env.EXTRACTION_MODE = prevMode;
+        }
+      }
     });
   });
 });

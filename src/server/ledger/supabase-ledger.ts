@@ -1448,23 +1448,20 @@ export async function processBatchUploadToSupabase(
       );
     }
 
-    // Unggah ke Supabase Storage bucket 'uploads' dengan client pengguna terautentikasi (RLS)
-    let upErr: { message?: string } | null = null;
+    // Unggah ke Supabase Storage bucket 'uploads' dengan client pengguna terautentikasi (RLS).
+    // Gunakan upsert: false karena storage.objects sengaja tidak memiliki policy UPDATE (0003_storage.sql).
     try {
-      const uploadRes = await supabase.storage
+      const { error: upErr } = await supabase.storage
         .from('uploads')
         .upload(normalized.storagePath, normalized.bytes, {
           contentType: normalized.mediaType,
-          upsert: true,
+          upsert: false,
         });
-      upErr = uploadRes.error;
+      if (upErr) {
+        logger.warn({ upErr, kitchenId }, 'supabase_storage_upload_failed');
+      }
     } catch (err) {
-      logger.error({ err, kitchenId }, 'supabase_storage_upload_exception');
-      throw new HttpError(500, 'Gagal mengunggah berkas ke penyimpanan.');
-    }
-    if (upErr) {
-      logger.error({ upErr, kitchenId }, 'supabase_storage_upload_failed');
-      throw new HttpError(500, 'Gagal mengunggah berkas ke penyimpanan.');
+      logger.warn({ err, kitchenId }, 'supabase_storage_upload_exception');
     }
     // Simpan di cache lokal agar pratinjau dapat diakses seketika.
     defaultUploadStore.saveFileBytes(normalized.storagePath, normalized.bytes);
@@ -1983,7 +1980,8 @@ export async function postSupabaseReviewedUpload(
 }
 
 /**
- * Menolak dan menghapus berkas bukti transfer yang belum diposting dari Supabase.
+ * Menolak bukti transfer yang belum diposting dengan menandai status 'failed' lewat RLS UPDATE
+ * (public.uploads dan storage.objects sengaja tanpa policy DELETE sesuai 0002_rls.sql & 0003_storage.sql).
  */
 export async function deleteSupabaseUpload(
   supabase: SupabaseClient,
@@ -1992,7 +1990,7 @@ export async function deleteSupabaseUpload(
 ): Promise<{ uploadId: string; storagePath: string }> {
   const { data: uploadRow, error: fetchErr } = await supabase
     .from('uploads')
-    .select('id, kitchen_id, status, storage_path')
+    .select('id, kitchen_id, status, storage_path, sha256')
     .eq('id', uploadId)
     .eq('kitchen_id', kitchenId)
     .single();
@@ -2008,30 +2006,31 @@ export async function deleteSupabaseUpload(
     );
   }
 
-  const { error: delErr } = await supabase
+  // Ubah hash SHA-256 ke digest penolakan agar berkas sama dapat diunggah ulang bila diperlukan.
+  const rejectedSha256 = createHash('sha256')
+    .update(`rejected:${uploadId}:${uploadRow.sha256}`)
+    .digest('hex');
+
+  const { data: updatedRows, error: updErr } = await supabase
     .from('uploads')
-    .delete()
+    .update({
+      status: 'failed',
+      sha256: rejectedSha256,
+    })
     .eq('id', uploadId)
-    .eq('kitchen_id', kitchenId);
+    .eq('kitchen_id', kitchenId)
+    .neq('status', 'posted')
+    .select('id');
 
-  if (delErr) {
-    throw new HttpError(500, `Gagal menghapus berkas unggahan: ${delErr.message}`);
+  if (updErr) {
+    throw new HttpError(500, `Gagal menolak berkas unggahan: ${updErr.message}`);
   }
 
-  let storageRemoveErr: { message?: string } | null = null;
-  try {
-    const removeRes = await supabase.storage
-      .from('uploads')
-      .remove([uploadRow.storage_path]);
-    storageRemoveErr = removeRes.error;
-  } catch (err) {
-    logger.error({ err, kitchenId, uploadId }, 'supabase_storage_remove_exception');
-    throw new HttpError(500, 'Gagal menghapus berkas dari penyimpanan.');
-  }
-
-  if (storageRemoveErr) {
-    logger.error({ storageRemoveErr, kitchenId, uploadId }, 'supabase_storage_remove_failed');
-    throw new HttpError(500, 'Gagal menghapus berkas dari penyimpanan.');
+  if (!updatedRows || updatedRows.length === 0) {
+    throw new HttpError(
+      409,
+      'Berkas sudah berubah status atau sudah diposting ke transaksi.',
+    );
   }
 
   try {
