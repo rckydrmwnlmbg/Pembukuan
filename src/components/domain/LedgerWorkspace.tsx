@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useTransition } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { UploadCloud, FileSpreadsheet, Calendar } from 'lucide-react';
@@ -12,6 +12,15 @@ import {
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Badge } from '@/components/ui/Badge';
+import { Skeleton } from '@/components/ui/Skeleton';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/Dialog';
 import { PeriodBalanceStrip } from '@/components/domain/PeriodBalanceStrip';
 
 export interface SerializedLedgerRow {
@@ -140,7 +149,6 @@ export function LedgerWorkspace({
   const [pageSize, setPageSize] = useState<number>(50);
   const [currentPage, setCurrentPage] = useState<number>(1);
 
-  // Sinkronisasi data rows & summary saat user berpindah periode atau props diperbarui
   useEffect(() => {
     setRows(initialRows);
     setSummary(initialSummary);
@@ -156,8 +164,44 @@ export function LedgerWorkspace({
   } | null>(null);
   const [copiedRefId, setCopiedRefId] = useState<string | null>(null);
   const [panel, setPanel] = useState<PanelMode>({ type: 'closed' });
+  const sidePanelRef = useRef<HTMLDivElement | null>(null);
+  const lastFocusedBeforePanelRef = useRef<HTMLElement | null>(null);
+  const panelWasOpenRef = useRef(false);
 
-  // State form tambah/edit transaksi di panel samping 480px
+  const closeSidePanel = useCallback(() => {
+    setPanel({ type: 'closed' });
+  }, []);
+
+  useEffect(() => {
+    const isOpen = panel.type !== 'closed';
+    if (isOpen && !panelWasOpenRef.current) {
+      panelWasOpenRef.current = true;
+      const focusTarget = sidePanelRef.current?.querySelector<HTMLElement>(
+        'input:not(:disabled), select:not(:disabled), textarea:not(:disabled), button:not(:disabled)',
+      );
+      (focusTarget ?? sidePanelRef.current)?.focus();
+    } else if (!isOpen && panelWasOpenRef.current) {
+      panelWasOpenRef.current = false;
+      const prev = lastFocusedBeforePanelRef.current;
+      lastFocusedBeforePanelRef.current = null;
+      if (prev && prev.isConnected) {
+        prev.focus();
+      }
+    }
+  }, [panel.type]);
+
+  useEffect(() => {
+    if (panel.type === 'closed') return;
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        closeSidePanel();
+      }
+    }
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [panel.type, closeSidePanel]);
+
   const [formKind, setFormKind] = useState<'incoming' | 'outgoing'>('outgoing');
   const [formDate, setFormDate] = useState('2026-03-25');
   const [formRefNo, setFormRefNo] = useState('');
@@ -174,7 +218,6 @@ export function LedgerWorkspace({
   const [panelError, setPanelError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // Modal Buka Periode Baru
   const [showAddPeriodModal, setShowAddPeriodModal] = useState(false);
   const [newPeriodMonth, setNewPeriodMonth] = useState(kitchen.month === 12 ? 1 : kitchen.month + 1);
   const [newPeriodYear, setNewPeriodYear] = useState(kitchen.month === 12 ? kitchen.year + 1 : kitchen.year);
@@ -212,7 +255,6 @@ export function LedgerWorkspace({
     }
   }
 
-  // Modal Ubah Saldo Awal Periode
   const [showEditOpeningModal, setShowEditOpeningModal] = useState(false);
   const [editOpeningAmount, setEditOpeningAmount] = useState('');
   const [editOpeningLoading, setEditOpeningLoading] = useState(false);
@@ -304,6 +346,9 @@ export function LedgerWorkspace({
   }
 
   function openCreatePanel(initialKind: 'incoming' | 'outgoing') {
+    if (!panelWasOpenRef.current && document.activeElement instanceof HTMLElement) {
+      lastFocusedBeforePanelRef.current = document.activeElement;
+    }
     setFormKind(initialKind);
     setFormDate('2026-03-25');
     setFormRefNo('');
@@ -323,6 +368,9 @@ export function LedgerWorkspace({
   }
 
   function openInspectPanel(row: SerializedLedgerRow) {
+    if (!panelWasOpenRef.current && document.activeElement instanceof HTMLElement) {
+      lastFocusedBeforePanelRef.current = document.activeElement;
+    }
     setFormDate(row.txDate);
     setFormRefNo(row.referenceNo ?? '');
     setFormDesc(row.description);
@@ -525,7 +573,6 @@ export function LedgerWorkspace({
 
   return (
     <div className="space-y-4">
-      {/* Top Indeterminate Progress Bar */}
       {isAnyProcessing && (
         <div
           role="progressbar"
@@ -533,11 +580,10 @@ export function LedgerWorkspace({
           aria-busy="true"
           className="fixed top-0 left-0 right-0 h-1 z-50 overflow-hidden bg-[var(--accent-subtle)] pointer-events-none"
         >
-          <div className="progress-bar-indeterminate bg-[var(--accent)] shadow-[0_0_8px_var(--accent)]" />
+          <div className="progress-bar-indeterminate bg-[var(--accent)]" />
         </div>
       )}
 
-      {/* Header Konteks Dapur Aktif */}
       <div className="flex flex-col gap-4 rounded-lg border border-[var(--line)] bg-[var(--surface)] p-4 lg:flex-row lg:items-center lg:justify-between">
         <div className="space-y-1">
           <div className="text-xs text-[var(--ink-muted)]">
@@ -564,20 +610,19 @@ export function LedgerWorkspace({
               <span>{isLocked ? 'Terkunci' : 'Terbuka'}</span>
             </span>
 
-            {/* Pemilih Periode Pembukuan - Selalu Interaktif & Dapat Diklik */}
-            <div className="flex items-center gap-1.5 rounded-md border border-[var(--line-strong)] bg-[var(--surface-muted)] px-2.5 py-1">
-              {isPending ? (
-                <div className="h-3.5 w-3.5 border-2 border-[var(--accent)] border-t-transparent rounded-full animate-spin shrink-0" />
-              ) : (
-                <Calendar className="h-3.5 w-3.5 text-[var(--accent)] shrink-0" />
-              )}
-              <span className="text-xs font-medium text-[var(--ink-muted)]">Periode:</span>
+            <div className="flex items-center gap-1.5 rounded-md border border-[var(--line-strong)] bg-[var(--surface-muted)] px-2.5 py-1 min-h-[44px] sm:min-h-0">
+              <Calendar className="h-3.5 w-3.5 text-[var(--accent)] shrink-0" aria-hidden="true" />
+              <label htmlFor="ledger-period-select" className="text-xs font-medium text-[var(--ink-muted)]">
+                Periode:
+              </label>
               <select
+                id="ledger-period-select"
                 value={kitchen.periodId}
                 disabled={isPending}
                 onChange={(e) => {
                   const targetPeriodId = e.target.value;
                   if (targetPeriodId === '__add_new__') {
+                    setAddPeriodError(null);
                     setShowAddPeriodModal(true);
                   } else {
                     startTransition(() => {
@@ -587,7 +632,7 @@ export function LedgerWorkspace({
                   }
                 }}
                 aria-label="Pilih Periode Pembukuan"
-                className="bg-transparent text-xs font-medium text-[var(--ink)] focus:outline-none cursor-pointer disabled:opacity-50"
+                className="bg-transparent text-xs font-medium text-[var(--ink)] rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)] disabled:opacity-50"
               >
                 {availablePeriods.map((p) => (
                   <option key={p.id} value={p.id}>
@@ -600,14 +645,19 @@ export function LedgerWorkspace({
 
             <button
               type="button"
-              onClick={() => setShowAddPeriodModal(true)}
-              className="inline-flex items-center gap-1 text-xs font-medium text-[var(--accent)] hover:underline"
+              onClick={() => {
+                setAddPeriodError(null);
+                setShowAddPeriodModal(true);
+              }}
+              className="inline-flex min-h-[44px] sm:min-h-0 items-center gap-1 px-1 text-xs font-medium text-[var(--accent)] hover:underline rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)]"
             >
               + Periode Baru
             </button>
           </div>
           <p className="text-xs text-[var(--ink-muted)] leading-relaxed">
-            Buku kas {kitchen.periodLabel} &bull; PJ: <span className="font-medium text-[var(--ink)]">{kitchen.pjName}</span> &bull; Rekening {kitchen.bankName} {kitchen.accountNumberMasked} &bull; Biaya admin{' '}
+            Buku kas {kitchen.periodLabel}, PJ:{' '}
+            <span className="font-medium text-[var(--ink)]">{kitchen.pjName}</span>, Rekening{' '}
+            {kitchen.bankName} {kitchen.accountNumberMasked}, Biaya admin{' '}
             <span className="font-medium tabular-nums text-[var(--ink)]">
               {formatRupiah(BigInt(kitchen.adminFeeDefault))}
             </span>
@@ -617,21 +667,21 @@ export function LedgerWorkspace({
         <div className="flex flex-wrap items-center gap-2">
           <Link
             href={`/k/${kitchen.id}/review`}
-            className="inline-flex h-9 items-center justify-center gap-1.5 rounded-md bg-[var(--accent)] px-3 text-xs font-medium text-white hover:bg-[var(--accent-hover)] transition-colors"
+            className="inline-flex min-h-[44px] sm:min-h-0 h-9 items-center justify-center gap-1.5 rounded-md bg-[var(--accent)] px-3 text-xs font-medium text-white hover:bg-[var(--accent-hover)] transition-colors"
           >
-            <UploadCloud className="h-4 w-4" />
+            <UploadCloud className="h-4 w-4" aria-hidden="true" />
             <span>Unggah Bukti</span>
             {reviewQueueCount > 0 && (
-              <span className="ml-1 rounded-full bg-white/20 px-1.5 py-0.2 text-[10px] font-bold text-white">
+              <span className="ml-1 rounded-[4px] bg-white/20 px-1.5 py-0.5 text-[10px] font-bold text-white">
                 {reviewQueueCount}
               </span>
             )}
           </Link>
           <a
             href={`/api/k/${kitchen.id}/export/xlsx?periodId=${kitchen.periodId}`}
-            className="inline-flex h-9 items-center justify-center gap-1.5 rounded-md border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-xs font-medium text-[var(--ink)] hover:bg-[var(--surface-muted)] transition-colors"
+            className="inline-flex min-h-[44px] sm:min-h-0 h-9 items-center justify-center gap-1.5 rounded-md border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-xs font-medium text-[var(--ink)] hover:bg-[var(--surface-muted)] transition-colors"
           >
-            <FileSpreadsheet className="h-3.5 w-3.5 text-[var(--ok)]" />
+            <FileSpreadsheet className="h-3.5 w-3.5 text-[var(--ink-muted)]" aria-hidden="true" />
             <span>Unduh Excel (.xlsx)</span>
           </a>
           <Button
@@ -639,6 +689,7 @@ export function LedgerWorkspace({
             size="sm"
             disabled={isLocked}
             onClick={() => {
+              setEditOpeningError(null);
               setEditOpeningAmount(summary.openingBalance);
               setShowEditOpeningModal(true);
             }}
@@ -664,7 +715,6 @@ export function LedgerWorkspace({
         </div>
       </div>
 
-      {/* Strip Persamaan Saldo Periode (DESIGN.md §8.1 & §8.4) */}
       <PeriodBalanceStrip
         kitchenId={kitchen.id}
         periodLabel={kitchen.periodLabel}
@@ -676,7 +726,6 @@ export function LedgerWorkspace({
         compact
       />
 
-      {/* Umpan balik aksi */}
       {bannerMessage ? (
         <div
           role="status"
@@ -697,7 +746,6 @@ export function LedgerWorkspace({
         </div>
       ) : null}
 
-      {/* Bilah Alat Pencarian & Filter (48px, SECURITY.md S-05) */}
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -755,19 +803,205 @@ export function LedgerWorkspace({
         </div>
       </form>
 
-      {/* Tabel Buku Kas 11 Kolom Format Plombokan (DESIGN.md §5.3) */}
-      <div className="relative overflow-hidden rounded-lg border border-[var(--line)] bg-[var(--surface)] shadow-2xs">
+      <div
+        aria-busy={isPending || isLoading}
+        className="relative overflow-hidden rounded-lg border border-[var(--line)] bg-[var(--surface)]"
+      >
         {(isPending || isLoading) && (
-          <div className="absolute inset-0 z-30 flex flex-col items-center justify-center bg-white/85 transition-all">
-            <div className="flex items-center gap-3 px-5 py-3 rounded-lg bg-[var(--surface)] border border-[var(--line-strong)] shadow-lg">
-              <div className="h-4 w-4 border-2 border-[var(--accent)] border-t-transparent rounded-full animate-spin shrink-0" />
-              <span className="text-xs font-semibold text-[var(--ink)] tracking-wide">
-                {isPending ? 'Memuat data periode...' : 'Memfilter transaksi...'}
-              </span>
-            </div>
+          <div
+            role="status"
+            className="flex items-center gap-3 border-b border-[var(--line)] bg-[var(--surface)] px-4 py-2 text-xs text-[var(--ink-muted)]"
+          >
+            <Skeleton className="h-3 w-24 shrink-0" />
+            <span>
+              {isPending ? 'Memuat data periode...' : 'Memfilter transaksi...'}
+            </span>
           </div>
         )}
-        <div className="max-h-[640px] overflow-auto">
+
+        <div className="md:hidden divide-y divide-[var(--line-subtle)]">
+          <div className="bg-[var(--surface-subtle)] p-4 space-y-2">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-xs font-medium text-[var(--ink-muted)] tabular-nums">
+                  No. 1, {formatTxDate(openingDateIso)}
+                </p>
+                <p className="text-sm font-semibold text-[var(--ink)]">
+                  {getOpeningRowDescription(
+                    kitchen.year,
+                    kitchen.month,
+                    availablePeriods.some(
+                      (p) =>
+                        (p.year < kitchen.year ||
+                          (p.year === kitchen.year && p.month < kitchen.month)) &&
+                        p.status === 'locked',
+                    ),
+                  )}
+                </p>
+              </div>
+              <p className="shrink-0 text-sm font-semibold tabular-nums text-[var(--ink)]">
+                {formatRupiah(openingBalanceBig)}
+              </p>
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs text-[var(--ink-muted)]">
+                Saldo awal periode
+              </span>
+              {!isLocked && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditOpeningError(null);
+                    setEditOpeningAmount(summary.openingBalance);
+                    setShowEditOpeningModal(true);
+                  }}
+                  className="inline-flex min-h-[44px] items-center justify-center rounded-md border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-xs font-medium text-[var(--accent)] hover:bg-[var(--surface-muted)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)]"
+                >
+                  Ubah saldo awal
+                </button>
+              )}
+            </div>
+          </div>
+
+          {rows.length === 0 && (
+            <div className="px-4 py-8 text-center text-xs text-[var(--ink-muted)] bg-[var(--surface)] space-y-1.5">
+              <p className="font-semibold text-[var(--ink)] text-sm">
+                {searchQuery.trim() || statusFilter !== 'all'
+                  ? 'Tidak ada transaksi yang cocok dengan filter pencarian.'
+                  : 'Belum ada transaksi operasional pada periode ini.'}
+              </p>
+              <p>
+                {searchQuery.trim() || statusFilter !== 'all'
+                  ? 'Periksa kembali ejaan atau klik tombol "Reset filter" di atas.'
+                  : 'Mulai dengan mengunggah berkas bukti transfer (PDF/JPG) atau catat transaksi manual.'}
+              </p>
+            </div>
+          )}
+
+          {paginatedRows.map((row) => {
+            const isVoid = row.status === 'void';
+            const debitBig = BigInt(row.debit);
+            const creditBig = BigInt(row.credit);
+            const runningBig = BigInt(row.runningBalance);
+            const recipientText = formatRecipientColumn(row);
+
+            return (
+              <div
+                key={row.id}
+                className={`p-4 space-y-2.5 ${
+                  isVoid
+                    ? 'bg-[var(--surface-subtle)]/50 text-[var(--ink-muted)]'
+                    : 'bg-[var(--surface)]'
+                }`}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0 space-y-0.5">
+                    <p className="text-xs text-[var(--ink-muted)] tabular-nums">
+                      {isVoid ? '' : `No. ${row.rowNo + 1}, `}
+                      {formatTxDate(row.txDate)}
+                    </p>
+                    <p
+                      className={`text-sm font-medium ${
+                        isVoid
+                          ? 'line-through text-[var(--ink-muted)]'
+                          : 'text-[var(--ink)]'
+                      }`}
+                    >
+                      {row.description}
+                    </p>
+                    {row.kind === 'admin_fee' ? (
+                      <p className="text-xs text-[var(--ink-secondary)]">
+                        {row.referenceNo
+                          ? `Biaya admin berpasangan (Ref: ${row.referenceNo})`
+                          : 'Biaya admin berpasangan'}
+                      </p>
+                    ) : null}
+                  </div>
+                  {isVoid ? <Badge tone="danger">Dibatalkan</Badge> : null}
+                </div>
+
+                {recipientText || row.counterpartyBank ? (
+                  <p className="text-xs text-[var(--ink-secondary)] break-words">
+                    {[recipientText, row.counterpartyBank].filter(Boolean).join(', ')}
+                  </p>
+                ) : null}
+
+                <dl className="grid grid-cols-3 gap-2 border-t border-[var(--line-subtle)] pt-2 text-xs">
+                  <div>
+                    <dt className="text-[var(--ink-muted)]">Debit</dt>
+                    <dd
+                      className={`font-medium tabular-nums ${
+                        isVoid ? 'line-through text-[var(--ink-muted)]' : 'text-[var(--ink)]'
+                      }`}
+                    >
+                      {formatLedgerCellAmount(debitBig)}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-[var(--ink-muted)]">Kredit</dt>
+                    <dd
+                      className={`font-medium tabular-nums ${
+                        isVoid ? 'line-through text-[var(--ink-muted)]' : 'text-[var(--ink)]'
+                      }`}
+                    >
+                      {formatLedgerCellAmount(creditBig)}
+                    </dd>
+                  </div>
+                  <div className="text-right">
+                    <dt className="text-[var(--ink-muted)]">Saldo</dt>
+                    <dd className="font-semibold tabular-nums text-[var(--ink)]">
+                      {isVoid ? '' : formatRupiah(runningBig)}
+                    </dd>
+                  </div>
+                </dl>
+
+                {row.note ? (
+                  <p className="text-xs text-[var(--ink-secondary)]">{row.note}</p>
+                ) : null}
+
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => openInspectPanel(row)}
+                    className="inline-flex min-h-[44px] flex-1 items-center justify-center rounded-md border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-xs font-medium text-[var(--ink)] hover:bg-[var(--surface-muted)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)]"
+                  >
+                    Lihat detail transaksi
+                  </button>
+                  {row.referenceNo ? (
+                    <button
+                      type="button"
+                      aria-label={`Salin nomor referensi ${row.referenceNo}`}
+                      onClick={() => {
+                        if (row.referenceNo) {
+                          void handleCopyReference(row.referenceNo, row.id);
+                        }
+                      }}
+                      className="inline-flex min-h-[44px] items-center justify-center rounded-md border border-[var(--line-strong)] bg-[var(--surface-muted)] px-3 text-xs font-medium text-[var(--accent)] hover:bg-[var(--surface)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)]"
+                    >
+                      {copiedRefId === row.id ? 'Disalin' : 'Salin ref'}
+                    </button>
+                  ) : null}
+                </div>
+              </div>
+            );
+          })}
+
+          <div className="border-t-2 border-[var(--line-strong)] bg-[var(--surface-muted)] p-4 flex items-center justify-between gap-2">
+            <div>
+              <p className="text-xs font-semibold tracking-wide text-[var(--ink)]">
+                SISA UANG
+              </p>
+              <p className="text-xs text-[var(--ink-secondary)]">
+                Biaya admin bank: {formatRupiah(BigInt(kitchen.adminFeeDefault))}
+              </p>
+            </div>
+            <p className="text-base font-semibold tabular-nums text-[var(--ink)]">
+              {formatRupiah(closingBalanceBig)}
+            </p>
+          </div>
+        </div>
+
+        <div className="hidden md:block max-h-[640px] overflow-auto">
           <table className="w-full min-w-[1360px] border-collapse text-left text-sm table-fixed">
             <colgroup>
               <col className="w-[52px]" />
@@ -851,18 +1085,17 @@ export function LedgerWorkspace({
             </thead>
 
             <tbody className="divide-y divide-[var(--line-subtle)]">
-              {/* Baris 1 (NO = 1): PERPINDAHAN SALDO BULAN SEBELUMNYA (OI-04) */}
               <tr
                 className={`bg-[var(--surface-subtle)] font-medium text-[var(--ink-primary)] transition-colors ${
                   !isLocked ? 'cursor-pointer hover:bg-[var(--surface-muted)]' : ''
                 }`}
                 onClick={() => {
                   if (!isLocked) {
+                    setEditOpeningError(null);
                     setEditOpeningAmount(summary.openingBalance);
                     setShowEditOpeningModal(true);
                   }
                 }}
-                title={!isLocked ? 'Klik untuk mengubah Saldo Awal periode ini' : undefined}
               >
                 <td className="sticky left-0 z-10 w-[52px] min-w-[52px] max-w-[52px] border-r border-[var(--line-subtle)] bg-[var(--surface-subtle)] px-2.5 py-2 text-right tabular-nums shadow-[1px_0_0_0_var(--line)]">
                   1
@@ -870,9 +1103,7 @@ export function LedgerWorkspace({
                 <td className="sticky left-[52px] z-10 w-[112px] min-w-[112px] max-w-[112px] border-r border-[var(--line-subtle)] bg-[var(--surface-subtle)] px-2.5 py-2 tabular-nums shadow-[1px_0_0_0_var(--line)] whitespace-nowrap">
                   {formatTxDate(openingDateIso)}
                 </td>
-                <td className="border-r border-[var(--line-subtle)] px-2.5 py-2 font-mono text-xs text-[var(--ink-muted)]">
-                  —
-                </td>
+                <td className="border-r border-[var(--line-subtle)] px-2.5 py-2 font-mono text-xs text-[var(--ink-muted)]" />
                 <td
                   colSpan={3}
                   className="border-r border-[var(--line-subtle)] px-3 py-2 text-center font-semibold tracking-tight text-[var(--ink-primary)] truncate"
@@ -888,7 +1119,7 @@ export function LedgerWorkspace({
                     ),
                   )}
                 </td>
-                <td className="border-r border-[var(--line-subtle)] px-2.5 py-2 text-right tabular-nums text-[var(--ok)] whitespace-nowrap">
+                <td className="border-r border-[var(--line-subtle)] px-2.5 py-2 text-right tabular-nums text-[var(--ink)] whitespace-nowrap">
                   {formatLedgerCellAmount(openingBalanceBig)}
                 </td>
                 <td className="border-r border-[var(--line-subtle)] px-2.5 py-2 text-right tabular-nums text-[var(--ink)] whitespace-nowrap">
@@ -901,16 +1132,25 @@ export function LedgerWorkspace({
                   <div className="flex items-center justify-between gap-1">
                     <span>Saldo awal periode</span>
                     {!isLocked && (
-                      <span className="rounded bg-[var(--surface)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--accent)] border border-[var(--line-strong)] shrink-0">
+                      <button
+                        type="button"
+                        aria-label="Ubah saldo awal periode"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setEditOpeningError(null);
+                          setEditOpeningAmount(summary.openingBalance);
+                          setShowEditOpeningModal(true);
+                        }}
+                        className="rounded bg-[var(--surface)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--accent)] border border-[var(--line-strong)] shrink-0 hover:bg-[var(--surface-muted)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--focus-ring)]"
+                      >
                         Ubah
-                      </span>
+                      </button>
                     )}
                   </div>
                 </td>
                 <td className="px-2.5 py-2 text-xs text-[var(--ink-muted)]" />
               </tr>
 
-              {/* Baris Kosong bila belum ada transaksi atau hasil filter 0 */}
               {rows.length === 0 && (
                 <tr>
                   <td
@@ -933,7 +1173,6 @@ export function LedgerWorkspace({
                 </tr>
               )}
 
-              {/* Baris 2..N: Transaksi Buku Kas */}
               {paginatedRows.map((row) => {
                 const isVoid = row.status === 'void';
                 const debitBig = BigInt(row.debit);
@@ -950,20 +1189,12 @@ export function LedgerWorkspace({
                     }`}
                   >
                     <td className="sticky left-0 z-10 w-[52px] min-w-[52px] max-w-[52px] border-r border-[var(--line-subtle)] bg-[var(--surface)] px-2.5 py-2 text-right tabular-nums group-hover:bg-[var(--surface-muted)] shadow-[1px_0_0_0_var(--line)]">
-                      {isVoid ? '—' : row.rowNo + 1}
+                      {isVoid ? '' : row.rowNo + 1}
                     </td>
                     <td className="sticky left-[52px] z-10 w-[112px] min-w-[112px] max-w-[112px] border-r border-[var(--line-subtle)] bg-[var(--surface)] px-2.5 py-2 tabular-nums group-hover:bg-[var(--surface-muted)] shadow-[1px_0_0_0_var(--line)] whitespace-nowrap">
                       {formatTxDate(row.txDate)}
                     </td>
-                    <td
-                      className="border-r border-[var(--line-subtle)] px-2.5 py-2 font-mono text-xs overflow-hidden"
-                      onClick={(e) => {
-                        if (row.referenceNo) {
-                          e.stopPropagation();
-                          void handleCopyReference(row.referenceNo, row.id);
-                        }
-                      }}
-                    >
+                    <td className="border-r border-[var(--line-subtle)] px-2.5 py-2 font-mono text-xs overflow-hidden">
                       {row.referenceNo ? (
                         <div className="flex items-center justify-between gap-1 overflow-hidden">
                           <span
@@ -972,29 +1203,48 @@ export function LedgerWorkspace({
                           >
                             {row.referenceNo}
                           </span>
-                          <span className="invisible text-[11px] text-[var(--accent)] group-hover:visible shrink-0">
+                          <button
+                            type="button"
+                            aria-label={`Salin nomor referensi ${row.referenceNo}`}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              if (row.referenceNo) {
+                                void handleCopyReference(row.referenceNo, row.id);
+                              }
+                            }}
+                            className={`shrink-0 rounded-sm px-1 py-0.5 text-[11px] font-sans font-medium text-[var(--accent)] transition-opacity hover:underline focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--focus-ring)] ${
+                              copiedRefId === row.id
+                                ? 'opacity-100'
+                                : 'opacity-100 sm:opacity-0 sm:group-hover:opacity-100'
+                            }`}
+                          >
                             {copiedRefId === row.id ? 'Disalin' : 'Salin'}
-                          </span>
+                          </button>
                         </div>
-                      ) : (
-                        <span className="text-[var(--ink-muted)]">—</span>
-                      )}
+                      ) : null}
                     </td>
                     <td
                       className="border-r border-[var(--line-subtle)] px-3 py-2 overflow-hidden"
                       title={row.description}
                     >
                       <div className="flex flex-col gap-0.5 overflow-hidden">
-                        <span
-                          className={`truncate ${
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            openInspectPanel(row);
+                          }}
+                          className={`block w-full truncate rounded-sm text-left focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--focus-ring)] ${
                             isVoid ? 'line-through text-[var(--ink-muted)]' : 'text-[var(--ink-primary)]'
                           }`}
                         >
                           {row.description}
-                        </span>
+                        </button>
                         {row.kind === 'admin_fee' ? (
                           <span className="text-[11px] text-[var(--ink-secondary)] truncate">
-                            Biaya admin berpasangan (Ref: {row.referenceNo ?? '—'})
+                            {row.referenceNo
+                              ? `Biaya admin berpasangan (Ref: ${row.referenceNo})`
+                              : 'Biaya admin berpasangan'}
                           </span>
                         ) : null}
                       </div>
@@ -1012,7 +1262,7 @@ export function LedgerWorkspace({
                     </td>
                     <td
                       className={`border-r border-[var(--line-subtle)] px-2.5 py-2 text-right tabular-nums whitespace-nowrap ${
-                        isVoid ? 'line-through text-[var(--ink-muted)]' : 'text-[var(--ok)]'
+                        isVoid ? 'line-through text-[var(--ink-muted)]' : 'text-[var(--ink)]'
                       }`}
                     >
                       {formatLedgerCellAmount(debitBig)}
@@ -1025,7 +1275,7 @@ export function LedgerWorkspace({
                       {formatLedgerCellAmount(creditBig)}
                     </td>
                     <td className="border-r border-[var(--line-subtle)] px-2.5 py-2 text-right font-medium tabular-nums text-[var(--ink-primary)] whitespace-nowrap">
-                      {isVoid ? '—' : formatRupiah(runningBig)}
+                      {isVoid ? '' : formatRupiah(runningBig)}
                     </td>
                     <td className="border-r border-[var(--line-subtle)] px-2.5 py-2 text-xs overflow-hidden">
                       <div className="flex flex-wrap items-center gap-1 overflow-hidden">
@@ -1041,7 +1291,6 @@ export function LedgerWorkspace({
               })}
             </tbody>
 
-            {/* Baris Penutup SISA UANG (DESIGN.md §5.3 & PRD Lampiran A) */}
             <tfoot className="sticky bottom-0 z-20 border-t-2 border-[var(--line-strong)] bg-[var(--surface-muted)] font-semibold text-[var(--ink-primary)]">
               <tr>
                 <td
@@ -1065,18 +1314,18 @@ export function LedgerWorkspace({
           </table>
         </div>
 
-        {/* Kontrol Paginasi untuk Performa Beban Data Banyak */}
         {rows.length > 50 && (
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--line)] bg-[var(--surface-subtle)] px-4 py-2.5 text-xs text-[var(--ink-secondary)]">
             <div className="flex items-center gap-2">
-              <span>Baris per halaman:</span>
+              <label htmlFor="ledger-page-size">Baris per halaman:</label>
               <select
+                id="ledger-page-size"
                 value={pageSize}
                 onChange={(e) => {
                   setPageSize(Number(e.target.value));
                   setCurrentPage(1);
                 }}
-                className="rounded border border-[var(--line)] bg-[var(--surface)] px-2 py-1 text-xs text-[var(--ink-primary)] font-medium focus:outline-none"
+                className="rounded border border-[var(--line)] bg-[var(--surface)] px-2 py-1 text-xs text-[var(--ink-primary)] font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)]"
               >
                 <option value={50}>50</option>
                 <option value={100}>100</option>
@@ -1137,14 +1386,22 @@ export function LedgerWorkspace({
         )}
       </div>
 
-      {/* Panel Samping 480px untuk Tambah / Edit / Batalkan Transaksi (DESIGN.md §8.4) */}
       {panel.type !== 'closed' ? (
-        <div className="fixed inset-0 z-40 flex justify-end bg-ink-primary/25">
+        <div
+          className="fixed inset-0 z-40 flex justify-end bg-ink-primary/25"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) {
+              closeSidePanel();
+            }
+          }}
+        >
           <div
+            ref={sidePanelRef}
+            tabIndex={-1}
             role="dialog"
             aria-modal="true"
             aria-labelledby="side-panel-title"
-            className="flex h-full w-full max-w-[480px] flex-col justify-between border-l border-line-strong bg-surface p-5 shadow-md overflow-y-auto"
+            className="flex h-full w-full max-w-[480px] flex-col justify-between border-l border-line-strong bg-surface p-5 shadow-[0_8px_24px_rgba(27,36,48,0.10),0_0_0_1px_var(--line)] overflow-y-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--focus-ring)]"
           >
             <div>
               <div className="flex items-center justify-between border-b border-line-subtle pb-3">
@@ -1160,13 +1417,13 @@ export function LedgerWorkspace({
                       : 'Detail & Edit Transaksi Buku Kas'}
                   </h2>
                   <p className="text-xs text-ink-secondary">
-                    {kitchen.name} · Periode {kitchen.periodLabel}
+                    {kitchen.name}, Periode {kitchen.periodLabel}
                   </p>
                 </div>
                 <Button
                   variant="tertiary"
                   size="sm"
-                  onClick={() => setPanel({ type: 'closed' })}
+                  onClick={closeSidePanel}
                 >
                   Tutup
                 </Button>
@@ -1395,7 +1652,6 @@ export function LedgerWorkspace({
                     </div>
                   </form>
 
-                  {/* Panel Pembatalan Transaksi (Void dengan Audit Log, tanpa hapus permanen) */}
                   {panel.row.status !== 'void' && !isLocked ? (
                     <div className="border-t border-line-subtle pt-3">
                       {!showVoidConfirm ? (
@@ -1452,10 +1708,7 @@ export function LedgerWorkspace({
             </div>
 
             <div className="mt-6 flex items-center justify-end gap-2 border-t border-line-subtle pt-3">
-              <Button
-                variant="secondary"
-                onClick={() => setPanel({ type: 'closed' })}
-              >
+              <Button variant="secondary" onClick={closeSidePanel}>
                 Tutup
               </Button>
               {panel.type === 'create' ? (
@@ -1482,180 +1735,198 @@ export function LedgerWorkspace({
         </div>
       ) : null}
 
-      {/* Modal Buka Periode Baru */}
-      {showAddPeriodModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-          <div className="w-full max-w-md rounded-xl border border-[var(--line-strong)] bg-[var(--surface)] p-6 shadow-lg space-y-4">
-            <div className="flex items-center justify-between border-b border-[var(--line)] pb-3">
-              <div className="flex items-center gap-2">
-                <Calendar className="h-4 w-4 text-[var(--accent)]" />
-                <h3 className="text-sm font-bold text-[var(--ink)]">
-                  Buka Periode Pembukuan Baru
-                </h3>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowAddPeriodModal(false)}
-                className="text-xs text-[var(--ink-muted)] hover:text-[var(--ink)]"
+      <Dialog
+        open={showAddPeriodModal}
+        onOpenChange={(open) => {
+          if (!open) {
+            setShowAddPeriodModal(false);
+            setAddPeriodError(null);
+          }
+        }}
+      >
+        <DialogContent size="sm">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Calendar className="h-4 w-4 text-[var(--accent)]" aria-hidden="true" />
+              <span>Buka Periode Pembukuan Baru</span>
+            </DialogTitle>
+            <DialogDescription>
+              Pilih bulan, tahun, dan saldo awal untuk periode pembukuan {kitchen.name}.
+            </DialogDescription>
+          </DialogHeader>
+
+          {addPeriodError && (
+            <div
+              role="alert"
+              className="rounded-md border border-[var(--danger)] bg-[var(--danger-subtle)] p-3 text-xs text-[var(--danger)]"
+            >
+              {addPeriodError}
+            </div>
+          )}
+
+          <form onSubmit={handleAddPeriodSubmit} className="space-y-4 text-xs">
+            <div className="space-y-1.5">
+              <label htmlFor="new-period-month" className="block font-medium text-[var(--ink)]">
+                Bulan Pembukuan
+              </label>
+              <select
+                id="new-period-month"
+                value={newPeriodMonth}
+                onChange={(e) => setNewPeriodMonth(Number(e.target.value))}
+                className="h-9 w-full rounded-md border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-xs font-medium text-[var(--ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)]"
               >
-                ✕
-              </button>
+                <option value={1}>Januari</option>
+                <option value={2}>Februari</option>
+                <option value={3}>Maret</option>
+                <option value={4}>April</option>
+                <option value={5}>Mei</option>
+                <option value={6}>Juni</option>
+                <option value={7}>Juli</option>
+                <option value={8}>Agustus</option>
+                <option value={9}>September</option>
+                <option value={10}>Oktober</option>
+                <option value={11}>November</option>
+                <option value={12}>Desember</option>
+              </select>
             </div>
 
-            {addPeriodError && (
-              <div className="rounded-lg bg-[var(--danger-subtle,#fce8e6)] p-3 text-xs text-[var(--danger,#c5221f)]">
-                {addPeriodError}
-              </div>
-            )}
-
-            <form onSubmit={handleAddPeriodSubmit} className="space-y-4 text-xs">
-              <div className="space-y-1.5">
-                <label className="font-semibold text-[var(--ink)]">
-                  Bulan Pembukuan
-                </label>
-                <select
-                  value={newPeriodMonth}
-                  onChange={(e) => setNewPeriodMonth(Number(e.target.value))}
-                  className="w-full rounded-lg border border-[var(--line-strong)] bg-[var(--surface)] px-3 py-2 text-xs font-semibold text-[var(--ink)] focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
-                >
-                  <option value={1}>Januari</option>
-                  <option value={2}>Februari</option>
-                  <option value={3}>Maret</option>
-                  <option value={4}>April</option>
-                  <option value={5}>Mei</option>
-                  <option value={6}>Juni</option>
-                  <option value={7}>Juli</option>
-                  <option value={8}>Agustus</option>
-                  <option value={9}>September</option>
-                  <option value={10}>Oktober</option>
-                  <option value={11}>November</option>
-                  <option value={12}>Desember</option>
-                </select>
-              </div>
-
-              <div className="space-y-1.5">
-                <label className="font-semibold text-[var(--ink)]">
-                  Tahun Pembukuan
-                </label>
-                <input
-                  type="number"
-                  required
-                  min={2020}
-                  max={2050}
-                  value={newPeriodYear}
-                  onChange={(e) => setNewPeriodYear(Number(e.target.value))}
-                  className="w-full rounded-lg border border-[var(--line-strong)] bg-[var(--surface)] px-3 py-2 text-xs font-semibold tabular-nums text-[var(--ink)] focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <label className="font-semibold text-[var(--ink)]">
-                  Saldo Awal Periode (Rp)
-                </label>
-                <input
-                  type="text"
-                  placeholder="0"
-                  value={newPeriodOpeningBalance}
-                  onChange={(e) =>
-                    setNewPeriodOpeningBalance(e.target.value.replace(/\D/g, ''))
-                  }
-                  className="w-full rounded-lg border border-[var(--line-strong)] bg-[var(--surface)] px-3 py-2 text-xs font-semibold tabular-nums text-[var(--ink)] focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
-                />
-                <p className="text-[11px] text-[var(--ink-muted)]">
-                  Kosongkan atau isi 0 jika saldo awal bersumber dari penambahan dana baru.
-                </p>
-              </div>
-
-              <div className="flex items-center justify-end gap-2 border-t border-[var(--line)] pt-3">
-                <button
-                  type="button"
-                  onClick={() => setShowAddPeriodModal(false)}
-                  className="rounded-lg border border-[var(--line-strong)] bg-[var(--surface)] px-3.5 py-1.5 text-xs font-semibold text-[var(--ink)] hover:bg-[var(--surface-muted)]"
-                >
-                  Batal
-                </button>
-                <button
-                  type="submit"
-                  disabled={addPeriodLoading}
-                  className="rounded-lg bg-[var(--accent)] px-4 py-1.5 text-xs font-semibold text-white shadow-2xs hover:bg-[var(--accent-hover)] disabled:opacity-50"
-                >
-                  {addPeriodLoading ? 'Membuka...' : 'Buka Periode Ini'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* Modal Ubah Saldo Awal Periode */}
-      {showEditOpeningModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-          <div className="w-full max-w-md rounded-xl border border-[var(--line-strong)] bg-[var(--surface)] p-6 shadow-lg space-y-4">
-            <div className="flex items-center justify-between border-b border-[var(--line)] pb-3">
-              <div>
-                <h3 className="text-sm font-bold text-[var(--ink)]">
-                  Ubah Saldo Awal Periode
-                </h3>
-                <p className="text-xs text-[var(--ink-muted)]">
-                  {kitchen.periodLabel} ({kitchen.name})
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowEditOpeningModal(false)}
-                className="text-xs text-[var(--ink-muted)] hover:text-[var(--ink)]"
-              >
-                ✕
-              </button>
+            <div className="space-y-1.5">
+              <label htmlFor="new-period-year" className="block font-medium text-[var(--ink)]">
+                Tahun Pembukuan
+              </label>
+              <input
+                id="new-period-year"
+                type="number"
+                required
+                min={2020}
+                max={2050}
+                value={newPeriodYear}
+                onChange={(e) => setNewPeriodYear(Number(e.target.value))}
+                className="h-9 w-full rounded-md border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-xs font-medium tabular-nums text-[var(--ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)]"
+              />
             </div>
 
-            {editOpeningError && (
-              <div className="rounded-lg bg-[var(--danger-subtle,#fce8e6)] p-3 text-xs text-[var(--danger,#c5221f)]">
-                {editOpeningError}
-              </div>
-            )}
+            <div className="space-y-1.5">
+              <label htmlFor="new-period-opening-balance" className="block font-medium text-[var(--ink)]">
+                Saldo Awal Periode (Rp)
+              </label>
+              <input
+                id="new-period-opening-balance"
+                type="text"
+                inputMode="numeric"
+                placeholder="0"
+                value={newPeriodOpeningBalance}
+                onChange={(e) =>
+                  setNewPeriodOpeningBalance(e.target.value.replace(/\D/g, ''))
+                }
+                className="h-9 w-full rounded-md border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-xs font-medium tabular-nums text-[var(--ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)]"
+              />
+              <p className="text-[11px] text-[var(--ink-muted)]">
+                Kosongkan atau isi 0 jika saldo awal bersumber dari penambahan dana baru.
+              </p>
+            </div>
 
-            <form onSubmit={handleEditOpeningSubmit} className="space-y-4 text-xs">
-              <div className="space-y-1.5">
-                <label className="font-semibold text-[var(--ink)]">
-                  Nominal Saldo Awal (Rp)
-                </label>
-                <input
-                  type="text"
-                  required
-                  placeholder="0"
-                  value={editOpeningAmount}
-                  onChange={(e) =>
-                    setEditOpeningAmount(e.target.value.replace(/\D/g, ''))
-                  }
-                  className="w-full rounded-lg border border-[var(--line-strong)] bg-[var(--surface)] px-3 py-2 text-sm font-semibold tabular-nums text-[var(--ink)] focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
-                />
-                <p className="text-[11px] text-[var(--ink-muted)] leading-relaxed">
-                  Format angka: <span className="font-semibold text-[var(--ink)]">{formatRupiah(BigInt(editOpeningAmount.replace(/\D/g, '') || '0'))}</span>.
-                  Saldo akhir dan saldo berjalan setiap baris transaksi pada periode {kitchen.periodLabel} akan otomatis dihitung ulang.
-                </p>
-              </div>
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={() => {
+                  setShowAddPeriodModal(false);
+                  setAddPeriodError(null);
+                }}
+              >
+                Batal
+              </Button>
+              <Button
+                type="submit"
+                variant="primary"
+                size="sm"
+                disabled={addPeriodLoading}
+              >
+                {addPeriodLoading ? 'Membuka...' : 'Buka Periode Ini'}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
 
-              <div className="flex items-center justify-end gap-2 border-t border-[var(--line)] pt-3">
-                <button
-                  type="button"
-                  onClick={() => setShowEditOpeningModal(false)}
-                  className="rounded-lg border border-[var(--line-strong)] bg-[var(--surface)] px-3.5 py-1.5 text-xs font-semibold text-[var(--ink)] hover:bg-[var(--surface-muted)]"
-                >
-                  Batal
-                </button>
-                <button
-                  type="submit"
-                  disabled={editOpeningLoading}
-                  className="rounded-lg bg-[var(--accent)] px-4 py-1.5 text-xs font-semibold text-white shadow-2xs hover:bg-[var(--accent-hover)] disabled:opacity-50"
-                >
-                  {editOpeningLoading ? 'Menyimpan...' : 'Simpan Saldo Awal'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+      <Dialog
+        open={showEditOpeningModal}
+        onOpenChange={(open) => {
+          if (!open) {
+            setShowEditOpeningModal(false);
+            setEditOpeningError(null);
+          }
+        }}
+      >
+        <DialogContent size="sm">
+          <DialogHeader>
+            <DialogTitle>Ubah Saldo Awal Periode</DialogTitle>
+            <DialogDescription>
+              {kitchen.periodLabel} ({kitchen.name})
+            </DialogDescription>
+          </DialogHeader>
+
+          {editOpeningError && (
+            <div
+              role="alert"
+              className="rounded-md border border-[var(--danger)] bg-[var(--danger-subtle)] p-3 text-xs text-[var(--danger)]"
+            >
+              {editOpeningError}
+            </div>
+          )}
+
+          <form onSubmit={handleEditOpeningSubmit} className="space-y-4 text-xs">
+            <div className="space-y-1.5">
+              <label htmlFor="edit-opening-amount" className="block font-medium text-[var(--ink)]">
+                Nominal Saldo Awal (Rp)
+              </label>
+              <input
+                id="edit-opening-amount"
+                type="text"
+                inputMode="numeric"
+                required
+                placeholder="0"
+                value={editOpeningAmount}
+                onChange={(e) =>
+                  setEditOpeningAmount(e.target.value.replace(/\D/g, ''))
+                }
+                className="h-9 w-full rounded-md border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-sm font-medium tabular-nums text-[var(--ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)]"
+              />
+              <p className="text-[11px] text-[var(--ink-muted)] leading-relaxed">
+                Format angka:{' '}
+                <span className="font-semibold text-[var(--ink)]">
+                  {formatRupiah(BigInt(editOpeningAmount.replace(/\D/g, '') || '0'))}
+                </span>
+                . Saldo akhir dan saldo berjalan setiap baris transaksi pada periode {kitchen.periodLabel} akan otomatis dihitung ulang.
+              </p>
+            </div>
+
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={() => {
+                  setShowEditOpeningModal(false);
+                  setEditOpeningError(null);
+                }}
+              >
+                Batal
+              </Button>
+              <Button
+                type="submit"
+                variant="primary"
+                size="sm"
+                disabled={editOpeningLoading}
+              >
+                {editOpeningLoading ? 'Menyimpan...' : 'Simpan Saldo Awal'}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

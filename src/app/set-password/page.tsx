@@ -37,7 +37,6 @@ export default function SetPasswordPage() {
         return;
       }
 
-      // Berhasil, alihkan ke dasbor
       window.location.href = '/dashboard';
     } catch (err: unknown) {
       setIsLoading(false);
@@ -52,15 +51,13 @@ export default function SetPasswordPage() {
   const isLengthValid = password.length >= 12;
 
   return (
-    <div className="min-h-screen bg-[var(--canvas)] flex items-center justify-center p-4">
-      <div className="w-full max-w-md rounded-xl border border-[var(--line-strong)] bg-[var(--surface)] p-6 shadow-lg space-y-6">
-        <div className="flex items-center gap-2.5 border-b border-[var(--line)] pb-4">
-          <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-[var(--accent-subtle)] text-[var(--accent)]">
-            <Lock className="h-5 w-5" />
-          </div>
+    <main className="min-h-screen bg-[var(--canvas)] flex items-center justify-center p-4">
+      <div className="w-full max-w-md rounded-lg border border-[var(--line)] bg-[var(--surface)] p-6 space-y-6">
+        <div className="flex items-center gap-3 border-b border-[var(--line)] pb-4">
+          <Lock className="h-5 w-5 text-[var(--accent)] shrink-0" aria-hidden="true" />
           <div>
-            <h1 className="text-lg font-bold tracking-tight text-[var(--ink)]">
-              Tetapkan Kata Sandi Baru
+            <h1 className="text-lg font-semibold tracking-tight text-[var(--ink)]">
+              Tetapkan kata sandi baru
             </h1>
             <p className="text-xs text-[var(--ink-muted)]">
               Undangan resmi akun Kasdapur.
@@ -69,8 +66,11 @@ export default function SetPasswordPage() {
         </div>
 
         {errorMsg && (
-          <div className="flex items-start gap-2.5 rounded-lg border border-[var(--danger)] bg-[var(--danger-subtle,#fce8e6)] p-3 text-xs text-[var(--danger,#c5221f)]">
-            <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+          <div
+            role="alert"
+            className="flex items-start gap-2.5 rounded-md border border-[var(--danger)] bg-[var(--danger-subtle)] p-3 text-xs text-[var(--danger)]"
+          >
+            <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
             <span>{errorMsg}</span>
           </div>
         )}
@@ -81,7 +81,7 @@ export default function SetPasswordPage() {
               htmlFor="new-password"
               className="text-xs font-semibold text-[var(--ink)]"
             >
-              Kata Sandi Baru <span className="text-[var(--danger)]">*</span>
+              Kata sandi baru <span className="text-[var(--danger)]" aria-hidden="true">*</span>
             </label>
             <div className="relative">
               <input
@@ -90,16 +90,16 @@ export default function SetPasswordPage() {
                 required
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                className="h-10 w-full rounded-lg border border-[var(--line-strong)] bg-[var(--surface)] px-3 pr-10 text-xs text-[var(--ink)] focus:outline-none focus:ring-2 focus:ring-[var(--focus-ring)]"
+                className="h-10 w-full rounded-md border border-[var(--line-strong)] bg-[var(--surface)] px-3 pr-12 text-xs text-[var(--ink)] focus:outline-none focus:ring-2 focus:ring-[var(--focus-ring)]"
                 placeholder="Minimal 12 karakter"
               />
               <button
                 type="button"
                 onClick={() => setShowPassword(!showPassword)}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--ink-muted)] hover:text-[var(--ink)]"
-                aria-label={showPassword ? 'Sembunyikan' : 'Tampilkan'}
+                className="absolute right-0 top-1/2 -translate-y-1/2 flex min-h-[44px] min-w-[44px] items-center justify-center text-[var(--ink-muted)] hover:text-[var(--ink)]"
+                aria-label={showPassword ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'}
               >
-                {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                {showPassword ? <EyeOff className="w-4 h-4" aria-hidden="true" /> : <Eye className="w-4 h-4" aria-hidden="true" />}
               </button>
             </div>
           </div>
@@ -109,7 +109,7 @@ export default function SetPasswordPage() {
               htmlFor="confirm-password"
               className="text-xs font-semibold text-[var(--ink)]"
             >
-              Konfirmasi Kata Sandi <span className="text-[var(--danger)]">*</span>
+              Konfirmasi kata sandi <span className="text-[var(--danger)]" aria-hidden="true">*</span>
             </label>
             <input
               id="confirm-password"
@@ -117,19 +117,18 @@ export default function SetPasswordPage() {
               required
               value={confirmPassword}
               onChange={(e) => setConfirmPassword(e.target.value)}
-              className="h-10 w-full rounded-lg border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-xs text-[var(--ink)] focus:outline-none focus:ring-2 focus:ring-[var(--focus-ring)]"
+              className="h-10 w-full rounded-md border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-xs text-[var(--ink)] focus:outline-none focus:ring-2 focus:ring-[var(--focus-ring)]"
               placeholder="Ulangi kata sandi baru"
             />
           </div>
 
-          {/* Indikator Aturan Keamanan Sandi */}
-          <div className="rounded-lg border border-[var(--line)] bg-[var(--surface-muted)] p-3 text-xs space-y-1.5">
+          <div className="rounded-md border border-[var(--line)] bg-[var(--surface-muted)] p-3 text-xs space-y-1.5">
             <div className="font-semibold text-[var(--ink)] flex items-center gap-1.5">
-              <ShieldCheck className="h-3.5 w-3.5 text-[var(--accent)]" />
-              <span>Standar Keamanan Kata Sandi (FR-F1.3)</span>
+              <ShieldCheck className="h-3.5 w-3.5 text-[var(--accent)] shrink-0" aria-hidden="true" />
+              <span>Standar keamanan kata sandi</span>
             </div>
             <ul className="space-y-1 text-[11px] text-[var(--ink-muted)] pl-5 list-disc">
-              <li className={isLengthValid ? 'text-[var(--ok,#137333)] font-medium' : ''}>
+              <li className={isLengthValid ? 'text-[var(--ok)] font-medium' : ''}>
                 Panjang minimal 12 karakter
               </li>
               <li>
@@ -144,12 +143,12 @@ export default function SetPasswordPage() {
           <button
             type="submit"
             disabled={isLoading}
-            className="h-10 w-full rounded-lg bg-[var(--accent)] text-xs font-semibold text-white shadow-2xs hover:bg-[var(--accent-hover)] transition-colors disabled:opacity-50"
+            className="min-h-[44px] w-full rounded-md bg-[var(--accent)] text-xs font-semibold text-[var(--ink-on-accent)] hover:bg-[var(--accent-hover)] transition-colors disabled:opacity-50"
           >
-            {isLoading ? 'Menyimpan Sandi...' : 'Simpan Kata Sandi & Lanjutkan'}
+            {isLoading ? 'Menyimpan sandi...' : 'Simpan kata sandi dan lanjutkan'}
           </button>
         </form>
       </div>
-    </div>
+    </main>
   );
 }

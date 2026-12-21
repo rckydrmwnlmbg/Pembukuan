@@ -20,7 +20,7 @@ export interface ButtonProps
 
 const VARIANT_CLASSES: Record<ButtonVariant, string> = {
   primary:
-    'bg-[var(--accent)] text-[var(--ink-on-accent,#fff)] border border-transparent hover:bg-[var(--accent-hover)] active:bg-[var(--accent-press)] shadow-none',
+    'bg-[var(--accent)] text-[var(--ink-on-accent)] border border-transparent hover:bg-[var(--accent-hover)] active:bg-[var(--accent-press)] shadow-none',
   secondary:
     'bg-[var(--surface)] text-[var(--ink)] border border-[var(--line-strong)] hover:bg-[var(--surface-muted)] active:bg-[var(--surface-subtle)] shadow-none',
   ghost:
@@ -37,10 +37,6 @@ const SIZE_CLASSES: Record<ButtonSize, string> = {
   login: 'h-10 px-4 text-sm w-full',
 };
 
-/**
- * Komponen Tombol Enterprise Kasdapur (DESIGN.md §5.1).
- * Label berupa kata kerja spesifik, tanpa panah '→', radius 6px.
- */
 export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
   function Button(
     {
@@ -62,11 +58,14 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
         ref={ref}
         type={type}
         disabled={isDisabled}
-        className={`inline-flex items-center justify-center gap-2 rounded-md font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)] disabled:cursor-not-allowed disabled:opacity-50 select-none ${VARIANT_CLASSES[variant]} ${SIZE_CLASSES[size]} ${className}`.trim()}
+        className={`inline-flex items-center justify-center gap-2 rounded-md font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)] disabled:cursor-not-allowed disabled:opacity-50 select-none min-h-[44px] sm:min-h-0 ${VARIANT_CLASSES[variant]} ${SIZE_CLASSES[size]} ${className}`.trim()}
         {...props}
       >
         {loading ? (
-          <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0 text-current" />
+          <Loader2
+            className="w-3.5 h-3.5 animate-spin shrink-0 text-current"
+            aria-hidden="true"
+          />
         ) : null}
         {children}
       </button>

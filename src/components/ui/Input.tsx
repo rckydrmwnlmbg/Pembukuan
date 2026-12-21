@@ -12,10 +12,6 @@ export interface InputProps
   lowConfidence?: boolean;
 }
 
-/**
- * Komponen Input Standar (DESIGN.md §5.2).
- * Label kalimat biasa (13/18 bobot 500), teks bantu di bawah, kontrol radius 6px.
- */
 export const Input = React.forwardRef<HTMLInputElement, InputProps>(
   function Input(
     {
@@ -60,12 +56,12 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
         />
         {errorText ? (
           <p id={errorId} className="text-xs text-[var(--danger)] flex items-center gap-1" role="alert">
-            <AlertTriangle className="w-3 h-3 shrink-0" />
+            <AlertTriangle className="w-3 h-3 shrink-0" aria-hidden="true" />
             <span>{errorText}</span>
           </p>
         ) : lowConfidence ? (
           <p id={helperId} className="text-xs text-[var(--warn)] flex items-center gap-1">
-            <AlertTriangle className="w-3 h-3 shrink-0" />
+            <AlertTriangle className="w-3 h-3 shrink-0" aria-hidden="true" />
             <span>Terbaca dengan keyakinan rendah. Cocokkan dengan bukti fisik.</span>
           </p>
         ) : helperText ? (
@@ -88,10 +84,6 @@ export interface NominalInputProps
   onValueChange?: (val: bigint) => void;
 }
 
-/**
- * Field Nominal Rupiah (DESIGN.md §5.2).
- * Rata kanan, awalan "Rp" tetap di dalam kontrol, angka tabular, pemisah ribuan titik.
- */
 export const NominalInput = React.forwardRef<HTMLInputElement, NominalInputProps>(
   function NominalInput(
     {
@@ -169,12 +161,12 @@ export const NominalInput = React.forwardRef<HTMLInputElement, NominalInputProps
 
         {errorText ? (
           <p id={errorId} className="text-xs text-[var(--danger)] flex items-center gap-1" role="alert">
-            <AlertTriangle className="w-3 h-3 shrink-0" />
+            <AlertTriangle className="w-3 h-3 shrink-0" aria-hidden="true" />
             <span>{errorText}</span>
           </p>
         ) : lowConfidence ? (
           <p id={helperId} className="text-xs text-[var(--warn)] flex items-center gap-1">
-            <AlertTriangle className="w-3 h-3 shrink-0" />
+            <AlertTriangle className="w-3 h-3 shrink-0" aria-hidden="true" />
             <span>Terbaca dengan keyakinan rendah. Cocokkan dengan bukti fisik.</span>
           </p>
         ) : helperText ? (

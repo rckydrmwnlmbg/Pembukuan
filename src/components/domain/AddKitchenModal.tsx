@@ -2,8 +2,16 @@
 
 import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { X, Building2, AlertCircle } from 'lucide-react';
+import { AlertCircle } from 'lucide-react';
 import { formatRupiah } from '@/lib/format';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+} from '@/components/ui/Dialog';
 
 interface AddKitchenModalProps {
   isOpen: boolean;
@@ -28,8 +36,6 @@ export function AddKitchenModal({ isOpen, onClose }: AddKitchenModalProps) {
 
   const [isLoading, setIsLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-
-  if (!isOpen) return null;
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -57,7 +63,6 @@ export function AddKitchenModal({ isOpen, onClose }: AddKitchenModalProps) {
 
     setIsLoading(true);
     try {
-      // Buat dapur baru
       const res = await fetch('/api/kitchens', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -82,7 +87,6 @@ export function AddKitchenModal({ isOpen, onClose }: AddKitchenModalProps) {
 
       setIsLoading(false);
       onClose();
-      // Arahkan langsung ke Buku Kas dapur baru
       if (data.kitchen?.id) {
         router.push(`/k/${data.kitchen.id}/ledger`);
       } else {
@@ -95,93 +99,87 @@ export function AddKitchenModal({ isOpen, onClose }: AddKitchenModalProps) {
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-      <div className="w-full max-w-lg rounded-xl border border-[var(--line-strong)] bg-[var(--surface)] shadow-lg overflow-hidden animate-in fade-in zoom-in-95 duration-150">
-        {/* Header Modal */}
-        <div className="flex items-center justify-between border-b border-[var(--line)] px-6 py-4 bg-[var(--surface-muted)]">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[var(--accent-subtle)] text-[var(--accent)]">
-              <Building2 className="h-5 w-5" />
-            </div>
-            <div>
-              <h2 className="text-base font-semibold tracking-tight text-[var(--ink)]">
-                Tambah Dapur Baru
-              </h2>
-              <p className="text-xs text-[var(--ink-muted)]">
-                Setiap dapur memiliki buku kas dan saldo terisolasi sendiri.
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-md p-1.5 text-[var(--ink-muted)] hover:bg-[var(--surface)] hover:text-[var(--ink)] transition-colors"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
+    <Dialog
+      open={isOpen}
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+    >
+      <DialogContent size="md" className="max-h-[90vh] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>Tambah dapur baru</DialogTitle>
+          <DialogDescription>
+            Setiap dapur memiliki buku kas dan saldo terisolasi sendiri.
+          </DialogDescription>
+        </DialogHeader>
 
-        {/* Form Body */}
-        <form onSubmit={handleSubmit} className="p-6 space-y-4">
+        <form onSubmit={handleSubmit} className="space-y-4">
           {errorMsg && (
-            <div className="flex items-start gap-2.5 rounded-lg border border-[var(--danger)] bg-[var(--danger-subtle)] p-3 text-xs text-[var(--danger)]">
-              <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+            <div
+              role="alert"
+              className="flex items-start gap-2.5 rounded-lg border border-[var(--danger)] bg-[var(--danger-subtle)] p-3 text-xs text-[var(--danger)]"
+            >
+              <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
               <span>{errorMsg}</span>
             </div>
           )}
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div className="sm:col-span-2 space-y-1">
-              <label className="text-xs font-semibold text-[var(--ink)]">
-                Nama Dapur <span className="text-[var(--danger)]">*</span>
+            <div className="sm:col-span-2 space-y-1.5">
+              <label htmlFor="add-kitchen-name" className="block text-xs font-medium text-[var(--ink)]">
+                Nama dapur <span className="text-[var(--danger)]">*</span>
               </label>
               <input
+                id="add-kitchen-name"
                 type="text"
                 required
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="Contoh: Dapur Utama SPPG"
-                className="h-9 w-full rounded-md border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-xs text-[var(--ink)] focus:outline-none focus:ring-2 focus:ring-[var(--focus-ring)]"
+                className="h-9 w-full rounded-md border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-xs text-[var(--ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)]"
               />
             </div>
-            <div className="space-y-1">
-              <label className="text-xs font-semibold text-[var(--ink)]">
-                Kode Dapur <span className="text-[var(--danger)]">*</span>
+            <div className="space-y-1.5">
+              <label htmlFor="add-kitchen-code" className="block text-xs font-medium text-[var(--ink)]">
+                Kode dapur <span className="text-[var(--danger)]">*</span>
               </label>
               <input
+                id="add-kitchen-code"
                 type="text"
                 required
                 value={code}
                 onChange={(e) => setCode(e.target.value)}
                 placeholder="DPR-01"
-                className="h-9 w-full rounded-md border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-xs text-[var(--ink)] uppercase focus:outline-none focus:ring-2 focus:ring-[var(--focus-ring)]"
+                className="h-9 w-full rounded-md border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-xs text-[var(--ink)] uppercase focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)]"
               />
             </div>
           </div>
 
-          <div className="space-y-1">
-            <label className="text-xs font-semibold text-[var(--ink)]">
-              Penanggung Jawab (PJ) <span className="text-[var(--danger)]">*</span>
+          <div className="space-y-1.5">
+            <label htmlFor="add-kitchen-pj" className="block text-xs font-medium text-[var(--ink)]">
+              Penanggung jawab (PJ) <span className="text-[var(--danger)]">*</span>
             </label>
             <input
+              id="add-kitchen-pj"
               type="text"
               required
               value={pjName}
               onChange={(e) => setPjName(e.target.value)}
               placeholder="Contoh: Ibu Siti Rahma / Pak Budi"
-              className="h-9 w-full rounded-md border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-xs text-[var(--ink)] focus:outline-none focus:ring-2 focus:ring-[var(--focus-ring)]"
+              className="h-9 w-full rounded-md border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-xs text-[var(--ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)]"
             />
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div className="space-y-1">
-              <label className="text-xs font-semibold text-[var(--ink)]">
-                Bank Dapur <span className="text-[var(--danger)]">*</span>
+            <div className="space-y-1.5">
+              <label htmlFor="add-kitchen-bank" className="block text-xs font-medium text-[var(--ink)]">
+                Bank dapur <span className="text-[var(--danger)]">*</span>
               </label>
               <select
+                id="add-kitchen-bank"
                 value={bankCode}
                 onChange={(e) => setBankCode(e.target.value)}
-                className="h-9 w-full rounded-md border border-[var(--line-strong)] bg-[var(--surface)] px-2.5 text-xs text-[var(--ink)] focus:outline-none focus:ring-2 focus:ring-[var(--focus-ring)]"
+                className="h-9 w-full rounded-md border border-[var(--line-strong)] bg-[var(--surface)] px-2.5 text-xs text-[var(--ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)]"
               >
                 <option value="BCA">Bank Central Asia (BCA)</option>
                 <option value="BRI">Bank Rakyat Indonesia (BRI)</option>
@@ -193,30 +191,32 @@ export function AddKitchenModal({ isOpen, onClose }: AddKitchenModalProps) {
                 <option value="Lainnya">Bank Lainnya</option>
               </select>
             </div>
-            <div className="space-y-1">
-              <label className="text-xs font-semibold text-[var(--ink)]">
-                Nomor Rekening <span className="text-[var(--danger)]">*</span>
+            <div className="space-y-1.5">
+              <label htmlFor="add-kitchen-account-no" className="block text-xs font-medium text-[var(--ink)]">
+                Nomor rekening <span className="text-[var(--danger)]">*</span>
               </label>
               <input
+                id="add-kitchen-account-no"
                 type="text"
                 required
                 value={accountNo}
                 onChange={(e) => setAccountNo(e.target.value)}
                 placeholder="Contoh: 1234567890"
-                className="h-9 w-full rounded-md border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-xs text-[var(--ink)] tabular-nums focus:outline-none focus:ring-2 focus:ring-[var(--focus-ring)]"
+                className="h-9 w-full rounded-md border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-xs text-[var(--ink)] tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)]"
               />
             </div>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div className="space-y-1">
-              <label className="text-xs font-semibold text-[var(--ink)]">
-                Bulan Mulai Pembukuan <span className="text-[var(--danger)]">*</span>
+            <div className="space-y-1.5">
+              <label htmlFor="add-kitchen-start-month" className="block text-xs font-medium text-[var(--ink)]">
+                Bulan mulai pembukuan <span className="text-[var(--danger)]">*</span>
               </label>
               <select
+                id="add-kitchen-start-month"
                 value={startMonth}
                 onChange={(e) => setStartMonth(Number(e.target.value))}
-                className="h-9 w-full rounded-md border border-[var(--line-strong)] bg-[var(--surface)] px-2.5 text-xs text-[var(--ink)] focus:outline-none focus:ring-2 focus:ring-[var(--focus-ring)]"
+                className="h-9 w-full rounded-md border border-[var(--line-strong)] bg-[var(--surface)] px-2.5 text-xs text-[var(--ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)]"
               >
                 <option value={1}>Januari</option>
                 <option value={2}>Februari</option>
@@ -232,73 +232,75 @@ export function AddKitchenModal({ isOpen, onClose }: AddKitchenModalProps) {
                 <option value={12}>Desember</option>
               </select>
             </div>
-            <div className="space-y-1">
-              <label className="text-xs font-semibold text-[var(--ink)]">
-                Tahun Mulai Pembukuan <span className="text-[var(--danger)]">*</span>
+            <div className="space-y-1.5">
+              <label htmlFor="add-kitchen-start-year" className="block text-xs font-medium text-[var(--ink)]">
+                Tahun mulai pembukuan <span className="text-[var(--danger)]">*</span>
               </label>
               <input
+                id="add-kitchen-start-year"
                 type="number"
                 min={2020}
                 max={2050}
                 value={startYear}
                 onChange={(e) => setStartYear(Number(e.target.value))}
-                className="h-9 w-full rounded-md border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-xs text-[var(--ink)] tabular-nums focus:outline-none focus:ring-2 focus:ring-[var(--focus-ring)]"
+                className="h-9 w-full rounded-md border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-xs text-[var(--ink)] tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)]"
               />
             </div>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div className="space-y-1">
-              <div className="flex items-center justify-between">
-                <label className="text-xs font-semibold text-[var(--ink)]">
-                  Saldo Awal Buku Kas
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <label htmlFor="add-kitchen-opening-balance" className="text-xs font-medium text-[var(--ink)]">
+                  Saldo awal buku kas
                 </label>
-                <span className="text-[11px] text-[var(--ink-muted)]">
+                <span className="text-[11px] text-[var(--ink-muted)] tabular-nums">
                   {formatRupiah(BigInt(openingBalance.replace(/\D/g, '') || '0'))}
                 </span>
               </div>
               <input
+                id="add-kitchen-opening-balance"
                 type="text"
                 value={openingBalance}
                 onChange={(e) => setOpeningBalance(e.target.value.replace(/\D/g, ''))}
                 placeholder="0"
-                className="h-9 w-full rounded-md border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-xs text-[var(--ink)] tabular-nums focus:outline-none focus:ring-2 focus:ring-[var(--focus-ring)]"
+                className="h-9 w-full rounded-md border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-xs text-[var(--ink)] tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)]"
               />
             </div>
-            <div className="space-y-1">
-              <label className="text-xs font-semibold text-[var(--ink)]">
-                Biaya Admin Bawaan
+            <div className="space-y-1.5">
+              <label htmlFor="add-kitchen-admin-fee" className="block text-xs font-medium text-[var(--ink)]">
+                Biaya admin bawaan
               </label>
               <input
+                id="add-kitchen-admin-fee"
                 type="text"
                 value={adminFeeDefault}
                 onChange={(e) => setAdminFeeDefault(e.target.value.replace(/\D/g, ''))}
                 placeholder="6500"
-                className="h-9 w-full rounded-md border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-xs text-[var(--ink)] tabular-nums focus:outline-none focus:ring-2 focus:ring-[var(--focus-ring)]"
+                className="h-9 w-full rounded-md border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-xs text-[var(--ink)] tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)]"
               />
             </div>
           </div>
 
-          {/* Tombol Aksi */}
-          <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-[var(--line)]">
+          <DialogFooter className="border-t border-[var(--line)] pt-4">
             <button
               type="button"
               disabled={isLoading}
               onClick={onClose}
-              className="h-9 rounded-md border border-[var(--line-strong)] bg-[var(--surface)] px-4 text-xs font-semibold text-[var(--ink)] hover:bg-[var(--surface-muted)] transition-colors"
+              className="min-h-[44px] sm:min-h-0 h-9 rounded-md border border-[var(--line-strong)] bg-[var(--surface)] px-4 text-xs font-medium text-[var(--ink)] hover:bg-[var(--surface-muted)] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)]"
             >
               Batal
             </button>
             <button
               type="submit"
               disabled={isLoading}
-              className="h-9 rounded-md bg-[var(--accent)] px-4 text-xs font-semibold text-[var(--ink-on-accent,#fff)] hover:bg-[var(--accent-hover)] transition-colors disabled:opacity-50"
+              className="min-h-[44px] sm:min-h-0 h-9 rounded-md bg-[var(--accent)] px-4 text-xs font-medium text-[var(--ink-on-accent)] hover:bg-[var(--accent-hover)] transition-colors disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)]"
             >
-              {isLoading ? 'Menyimpan...' : 'Simpan Dapur'}
+              {isLoading ? 'Menyimpan...' : 'Simpan dapur'}
             </button>
-          </div>
+          </DialogFooter>
         </form>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }

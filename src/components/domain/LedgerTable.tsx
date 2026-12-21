@@ -53,14 +53,6 @@ function getOpeningRowDescription(
   return `SALDO AWAL PEMBUKUAN ${months[currentMonthIdx]} ${year}`;
 }
 
-/**
- * Komponen Tabel Buku Kas Enterprise (DESIGN.md §5.3 & Excel Template).
- * - Header 40px, latar --surface-muted, teks 12/16 bobot 500
- * - Baris 44px, tanpa zebra, hover latar --surface-muted
- * - Kolom angka rata kanan, tabular, nilai nol dikosongkan ("")
- * - Baris pertama: PERPINDAHAN SALDO (NO = 1)
- * - Baris penutup: SISA UANG dengan saldo akhir
- */
 export function LedgerTable({
   rows,
   openingBalance,
@@ -100,28 +92,24 @@ export function LedgerTable({
           </tr>
         </TableHeader>
         <TableBody>
-          {/* Baris 1: SALDO AWAL PEMBUKUAN (NO = 1) */}
           <TableRow className="bg-[var(--surface-muted)]/50 font-medium">
             <TableCell stickyLeft alignCenter tabular className="text-[var(--ink-muted)]">
               1
             </TableCell>
             <TableCell tabular>{formatTxDate(openingDateIso)}</TableCell>
-            <TableCell className="text-[var(--ink-subtle)]">—</TableCell>
+            <TableCell className="text-[var(--ink-subtle)]"></TableCell>
             <TableCell className="font-semibold text-[var(--ink)]">
               {openingDesc}
             </TableCell>
             <TableCell alignRight tabular>
               {formatLedgerCellAmount(openingBalance)}
             </TableCell>
-            <TableCell alignRight tabular>
-              —
-            </TableCell>
+            <TableCell alignRight tabular></TableCell>
             <TableCell alignRight tabular className="font-semibold text-[var(--ink)]">
               {formatRupiah(openingBalance)}
             </TableCell>
           </TableRow>
 
-          {/* Baris Transaksi Aktual (NO = 2..N) */}
           {rows.map((row, idx) => {
             const rowNo = idx + 2;
             const isVoid = row.status === 'void';
@@ -134,19 +122,34 @@ export function LedgerTable({
               <TableRow
                 key={row.id}
                 selected={isSelected}
-                onClick={() => onRowClick?.(row)}
-                className={`cursor-pointer ${isVoid ? 'opacity-50 line-through' : ''}`}
+                onClick={onRowClick ? () => onRowClick(row) : undefined}
+                className={`${onRowClick ? 'cursor-pointer' : ''} ${
+                  isVoid ? 'text-[var(--ink-muted)] line-through' : ''
+                }`.trim()}
               >
                 <TableCell stickyLeft alignCenter tabular className="text-[var(--ink-muted)]">
                   {rowNo}
                 </TableCell>
                 <TableCell tabular>{formatTxDate(row.txDate)}</TableCell>
                 <TableCell tabular className="text-[var(--ink-muted)]">
-                  {row.referenceNo ?? '—'}
+                  {row.referenceNo ?? ''}
                 </TableCell>
                 <TableCell className="max-w-md truncate">
                   <div className="flex items-center gap-2">
-                    <span className="truncate">{row.description}</span>
+                    {onRowClick ? (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onRowClick(row);
+                        }}
+                        className="truncate rounded-sm text-left focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--focus-ring)]"
+                      >
+                        {row.description}
+                      </button>
+                    ) : (
+                      <span className="truncate">{row.description}</span>
+                    )}
                     {isVoid && <Badge tone="danger">Dibatalkan</Badge>}
                     {row.kind === 'admin_fee' && (
                       <Badge tone="neutral">Biaya admin</Badge>
@@ -160,14 +163,13 @@ export function LedgerTable({
                   {formatLedgerCellAmount(creditBig)}
                 </TableCell>
                 <TableCell alignRight tabular className="font-medium">
-                  {isVoid ? '—' : formatRupiah(runningBig)}
+                  {isVoid ? '' : formatRupiah(runningBig)}
                 </TableCell>
               </TableRow>
             );
           })}
 
-          {/* Baris SISA UANG (DESIGN.md §5.3) */}
-          <TableRow className="bg-[var(--neutral-subtle)] font-bold border-t-2 border-t-[var(--line-strong)]">
+          <TableRow className="bg-[var(--surface-muted)] font-bold border-t-2 border-t-[var(--line-strong)]">
             <TableCell
               stickyLeft
               colSpan={4}

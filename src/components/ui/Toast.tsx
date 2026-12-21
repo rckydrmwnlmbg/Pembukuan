@@ -76,6 +76,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
             className={`mt-0.5 rounded-full p-0.5 shrink-0 ${toneBorderColor}`}
           >
             <IconComponent
+              aria-hidden="true"
               className={`w-4 h-4 ${
                 activeToast.tone === 'success'
                   ? 'text-[var(--ok)]'
@@ -100,10 +101,10 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
           <button
             type="button"
             onClick={() => setActiveToast(null)}
-            className="text-[var(--ink-muted)] hover:text-[var(--ink)] transition-colors p-0.5 rounded"
+            className="min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 inline-flex items-center justify-center -mr-2 -mt-2 sm:m-0 text-[var(--ink-muted)] hover:text-[var(--ink)] transition-colors p-0.5 rounded"
             aria-label="Tutup notifikasi"
           >
-            <X className="w-3.5 h-3.5" />
+            <X className="w-3.5 h-3.5" aria-hidden="true" />
           </button>
         </div>
       )}

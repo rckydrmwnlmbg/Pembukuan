@@ -86,10 +86,6 @@ const TONE_CONFIG: Record<
   },
 };
 
-/**
- * Komponen Badge Status Enterprise (DESIGN.md §5.4).
- * Tinggi 22px, radius 4px, teks 12/16 bobot 500, ikon + teks (tidak warna saja).
- */
 export function Badge({
   tone = 'neutral',
   showIcon = true,

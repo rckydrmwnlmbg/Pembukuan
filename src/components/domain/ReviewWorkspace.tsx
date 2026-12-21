@@ -7,6 +7,14 @@ import { formatRupiah } from '@/lib/format';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Badge } from '@/components/ui/Badge';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/Dialog';
 import { UploadDropzone } from '@/components/domain/UploadDropzone';
 import type { UploadRecord } from '@/server/upload/service';
 
@@ -42,7 +50,7 @@ export function ReviewWorkspace({
       const merged: UploadRecord[] = [];
       const seenIds = new Set<string>();
 
-      // 1. Pertahankan item di queue yang belum diposting (termasuk yang baru diunggah client)
+      // Pertahankan item belum diposting (termasuk unggahan baru di client)
       for (const item of prevQueue) {
         if (serverMap.has(item.id)) {
           merged.push(serverMap.get(item.id)!);
@@ -53,7 +61,7 @@ export function ReviewWorkspace({
         }
       }
 
-      // 2. Tambahkan item baru dari server yang belum ada di client
+      // Tambahkan item baru dari server yang belum ada di client
       for (const item of serverUnposted) {
         if (!seenIds.has(item.id)) {
           merged.push(item);
@@ -386,7 +394,7 @@ export function ReviewWorkspace({
         setActiveIndex(0);
         setShowBatchConfirm(false);
         setToastMessage(
-          `Semua ${postedCount} transaksi berhasil diposting ke buku kas dalam 1 proses cepat!`,
+          `Semua ${postedCount} transaksi berhasil diposting ke buku kas dalam 1 proses cepat.`,
         );
       }
 
@@ -417,7 +425,7 @@ export function ReviewWorkspace({
   const isAnyProcessing = isSubmitting || isRejecting || isBatchPosting;
 
   return (
-    <div className="space-y-4 pb-20">
+    <div className="space-y-4">
       {/* Top Indeterminate Progress Bar */}
       {isAnyProcessing && (
         <div
@@ -426,7 +434,7 @@ export function ReviewWorkspace({
           aria-busy="true"
           className="fixed top-0 left-0 right-0 h-1 z-50 overflow-hidden bg-[var(--accent-subtle)] pointer-events-none"
         >
-          <div className="progress-bar-indeterminate bg-[var(--accent)] shadow-[0_0_8px_var(--accent)]" />
+          <div className="progress-bar-indeterminate bg-[var(--accent)]" />
         </div>
       )}
 
@@ -507,7 +515,7 @@ export function ReviewWorkspace({
           <div>
             <Link
               href={`/k/${kitchen.id}/ledger`}
-              className="inline-flex h-9 items-center justify-center rounded-md bg-accent-primary px-4 text-sm font-medium text-ink-on-accent hover:bg-accent-primary-hover"
+              className="inline-flex h-9 items-center justify-center rounded-md bg-accent-primary px-4 text-sm font-medium text-ink-on-accent hover:bg-accent-hover"
             >
               Buka Buku Kas {kitchen.name}
             </Link>
@@ -618,22 +626,36 @@ export function ReviewWorkspace({
               </div>
 
               <div
-                onMouseDown={(e) =>
+                onPointerDown={(e) => {
+                  if (activeItem.mime === 'application/pdf') return;
+                  e.currentTarget.setPointerCapture(e.pointerId);
                   setDragStart({
                     x: e.clientX - panOffset.x,
                     y: e.clientY - panOffset.y,
-                  })
-                }
-                onMouseMove={(e) => {
+                  });
+                }}
+                onPointerMove={(e) => {
                   if (!dragStart) return;
                   setPanOffset({
                     x: e.clientX - dragStart.x,
                     y: e.clientY - dragStart.y,
                   });
                 }}
-                onMouseUp={() => setDragStart(null)}
-                onMouseLeave={() => setDragStart(null)}
-                className="relative flex min-h-[540px] flex-1 cursor-grab items-center justify-center overflow-auto bg-surface-subtle p-4 active:cursor-grabbing"
+                onPointerUp={(e) => {
+                  if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+                    e.currentTarget.releasePointerCapture(e.pointerId);
+                  }
+                  setDragStart(null);
+                }}
+                onPointerCancel={(e) => {
+                  if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+                    e.currentTarget.releasePointerCapture(e.pointerId);
+                  }
+                  setDragStart(null);
+                }}
+                className={`relative flex min-h-[540px] flex-1 cursor-grab items-center justify-center overflow-auto bg-surface-subtle p-4 active:cursor-grabbing ${
+                  zoomPercent > 100 ? 'touch-none' : ''
+                }`}
               >
                 {activeItem.mime === 'application/pdf' ? (
                   <object
@@ -648,6 +670,9 @@ export function ReviewWorkspace({
                     <iframe
                       title={`Pratinjau PDF ${activeItem.originalName}`}
                       src={`/api/k/${kitchen.id}/uploads/${activeItem.id}/file`}
+                      sandbox="allow-same-origin"
+                      width={800}
+                      height={520}
                       className="h-[520px] w-full rounded border border-line-subtle bg-surface"
                     >
                       <div className="flex flex-col items-center justify-center p-8 text-center text-ink-secondary">
@@ -656,7 +681,7 @@ export function ReviewWorkspace({
                           href={`/api/k/${kitchen.id}/uploads/${activeItem.id}/file`}
                           target="_blank"
                           rel="noreferrer"
-                          className="font-medium text-brand hover:underline"
+                          className="font-medium text-accent hover:underline"
                         >
                           Buka berkas PDF di tab baru
                         </a>
@@ -667,8 +692,10 @@ export function ReviewWorkspace({
                   <img
                     src={`/api/k/${kitchen.id}/uploads/${activeItem.id}/file`}
                     alt={`Bukti transfer ${activeItem.originalName}`}
+                    width={800}
+                    height={1000}
                     draggable={false}
-                    className="max-h-[520px] rounded border border-line-subtle bg-surface shadow-xs transition-transform duration-75"
+                    className="h-auto w-auto max-h-[520px] rounded border border-line-subtle bg-surface shadow-xs transition-transform duration-75"
                     style={{
                       transform: `translate(${panOffset.x}px, ${panOffset.y}px) scale(${zoomPercent / 100})`,
                     }}
@@ -702,14 +729,14 @@ export function ReviewWorkspace({
                 </Badge>
               </div>
 
-              {/* Banner Peringatan Dapur Salah (PRD FR-F3.4 & E7, DESIGN.md §8.3) */}
+              {/* Banner Peringatan Dapur Salah */}
               {activeItem.wrongKitchenWarning ? (
                 <div
                   role="alert"
-                  className="rounded-md border border-warning bg-warning-subtle p-3.5 text-xs text-ink-primary space-y-2"
+                  className="rounded-md border border-warn bg-warn-subtle p-3.5 text-xs text-ink-primary space-y-2"
                 >
-                  <p className="font-semibold text-warning">
-                    Peringatan Kesesuaian Rekening Pengirim (FR-F3.4)
+                  <p className="font-semibold text-warn">
+                    Peringatan Kesesuaian Rekening Pengirim
                   </p>
                   <p>{activeItem.wrongKitchenWarning}</p>
                   <label className="flex items-start gap-2 pt-1 font-medium cursor-pointer">
@@ -735,10 +762,10 @@ export function ReviewWorkspace({
                 </div>
               ) : null}
 
-              {/* Daftar Pemeriksaan Konsistensi beserta Alasannya (PRD FR-F3.7 & DESIGN.md §8.3) */}
+              {/* Daftar Pemeriksaan Konsistensi */}
               {activeItem.consistencyReasons.length > 0 ? (
-                <div className="rounded-md border border-warning bg-warning-subtle/60 p-3 text-xs space-y-1.5">
-                  <p className="font-semibold text-warning">
+                <div className="rounded-md border border-warn bg-warn-subtle/60 p-3 text-xs space-y-1.5">
+                  <p className="font-semibold text-warn">
                     Catatan pemeriksaan konsistensi:
                   </p>
                   <ul className="list-disc pl-4 space-y-1 text-ink-primary">
@@ -766,7 +793,7 @@ export function ReviewWorkspace({
                 <div
                   className={
                     isLowConfidence('txDate')
-                      ? 'border-l-2 border-warning pl-3'
+                      ? 'border-l-2 border-warn pl-3'
                       : ''
                   }
                 >
@@ -779,7 +806,7 @@ export function ReviewWorkspace({
                     helperText={
                       isLowConfidence('txDate')
                         ? 'Terbaca dengan keyakinan rendah. Cocokkan dengan berkas.'
-                        : 'Dapat disesuaikan bila tanggal catat berbeda dari tanggal transfer (PRD E8).'
+                        : 'Dapat disesuaikan bila tanggal catat berbeda dari tanggal transfer.'
                     }
                   />
                 </div>
@@ -787,7 +814,7 @@ export function ReviewWorkspace({
                 <div
                   className={
                     isLowConfidence('referenceNo')
-                      ? 'border-l-2 border-warning pl-3'
+                      ? 'border-l-2 border-warn pl-3'
                       : ''
                   }
                 >
@@ -807,7 +834,7 @@ export function ReviewWorkspace({
                 <div
                   className={
                     isLowConfidence('amount')
-                      ? 'border-l-2 border-warning pl-3'
+                      ? 'border-l-2 border-warn pl-3'
                       : ''
                   }
                 >
@@ -828,13 +855,13 @@ export function ReviewWorkspace({
                   />
                 </div>
 
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-12">
                   <div
-                    className={
+                    className={`sm:col-span-7 ${
                       isLowConfidence('recipientAccount')
-                        ? 'border-l-2 border-warning pl-2.5'
+                        ? 'border-l-2 border-warn pl-2.5'
                         : ''
-                    }
+                    }`}
                   >
                     <Input
                       label="Rekening penerima"
@@ -844,11 +871,25 @@ export function ReviewWorkspace({
                     />
                   </div>
                   <div
-                    className={
-                      isLowConfidence('recipientName')
-                        ? 'border-l-2 border-warning pl-2.5'
+                    className={`sm:col-span-5 ${
+                      isLowConfidence('recipientBank')
+                        ? 'border-l-2 border-warn pl-2.5'
                         : ''
-                    }
+                    }`}
+                  >
+                    <Input
+                      label="Bank penerima"
+                      placeholder="BCA / BRI / BNI / MANDIRI"
+                      value={recipientBank}
+                      onChange={(e) => setRecipientBank(e.target.value)}
+                    />
+                  </div>
+                  <div
+                    className={`sm:col-span-12 ${
+                      isLowConfidence('recipientName')
+                        ? 'border-l-2 border-warn pl-2.5'
+                        : ''
+                    }`}
                   >
                     <Input
                       label="Nama penerima"
@@ -860,20 +901,6 @@ export function ReviewWorkspace({
                           : recipientName
                       }
                       onChange={(e) => setRecipientName(e.target.value)}
-                    />
-                  </div>
-                  <div
-                    className={
-                      isLowConfidence('recipientBank')
-                        ? 'border-l-2 border-warning pl-2.5'
-                        : ''
-                    }
-                  >
-                    <Input
-                      label="Bank penerima"
-                      placeholder="BCA / BRI / BNI / MANDIRI"
-                      value={recipientBank}
-                      onChange={(e) => setRecipientBank(e.target.value)}
                     />
                   </div>
                 </div>
@@ -889,8 +916,8 @@ export function ReviewWorkspace({
                     Bukti payroll massal (simpan sebagai satu transaksi total ke{' '}
                     <strong className="text-ink-primary">
                       Rekening Masing-Masing Relawan
-                    </strong>{' '}
-                    — PRD E4)
+                    </strong>
+                    )
                   </span>
                 </label>
 
@@ -924,7 +951,7 @@ export function ReviewWorkspace({
                     />
                     <span>
                       Simpan deskripsi ini sebagai aturan penerima untuk nomor
-                      rekening tersebut (FR-F4.2)
+                      rekening tersebut
                     </span>
                   </label>
                 </div>
@@ -936,7 +963,7 @@ export function ReviewWorkspace({
                   onChange={(e) => setNote(e.target.value)}
                 />
 
-                {/* Usulan Baris Biaya Admin Bank (PRD FR-F4.3 & DESIGN.md §8.3) */}
+                {/* Usulan Baris Biaya Admin Bank */}
                 <div className="rounded-md border border-line-subtle bg-surface-subtle p-3 space-y-2">
                   <label className="flex items-start gap-2 text-xs font-medium text-ink-primary cursor-pointer">
                     <input
@@ -969,9 +996,9 @@ export function ReviewWorkspace({
             </section>
           </div>
 
-          {/* Bilah Aksi Bawah Menempel 64px (DESIGN.md §8.3) */}
-          <div className="fixed bottom-0 left-0 right-0 z-30 h-16 border-t border-line-strong bg-surface px-4 sm:px-6">
-            <div className="mx-auto flex h-full max-w-[1440px] items-center justify-between gap-4">
+          {/* Bilah Aksi Review */}
+          <div className="mt-4 rounded-lg border border-line bg-surface px-4 py-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-3 text-xs text-ink-secondary">
                 <span className="font-semibold tabular-nums text-ink-primary">
                   {activeIndex + 1} dari {queue.length}
@@ -981,7 +1008,7 @@ export function ReviewWorkspace({
                 </span>
               </div>
 
-              <div className="flex items-center gap-2.5">
+              <div className="flex flex-wrap items-center gap-2">
                 <Button
                   type="button"
                   variant="danger"
@@ -1038,108 +1065,114 @@ export function ReviewWorkspace({
             </div>
           </div>
 
-          {/* Modal Konfirmasi Tolak Berkas */}
-          {showRejectConfirm && activeItem && (
-            <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-              <div className="w-full max-w-md rounded-xl border border-[var(--line-strong)] bg-[var(--surface)] p-6 shadow-lg space-y-4">
-                <div className="space-y-1">
-                  <h3 className="text-sm font-bold text-[var(--danger,#c5221f)]">
-                    Tolak dan Hapus Berkas dari Antrean?
-                  </h3>
-                  <p className="text-xs text-[var(--ink-muted)] truncate" title={activeItem.originalName}>
-                    {activeItem.originalName}
-                  </p>
-                </div>
+          {/* Dialog Konfirmasi Tolak Berkas */}
+          <Dialog
+            open={showRejectConfirm && Boolean(activeItem)}
+            onOpenChange={(open) => {
+              if (!isRejecting) setShowRejectConfirm(open);
+            }}
+          >
+            <DialogContent>
+              <DialogHeader>
+                <DialogTitle className="text-[var(--danger)]">
+                  Tolak dan Hapus Berkas dari Antrean?
+                </DialogTitle>
+                <DialogDescription className="truncate" title={activeItem.originalName}>
+                  {activeItem.originalName}
+                </DialogDescription>
+              </DialogHeader>
 
-                <p className="text-xs text-[var(--ink-secondary)] leading-relaxed">
-                  Berkas ini akan disingkirkan dari antrean review dan{' '}
+              <p className="text-xs text-[var(--ink-secondary)] leading-relaxed">
+                Berkas ini akan disingkirkan dari antrean review dan{' '}
+                <strong className="text-[var(--ink-primary)]">
+                  tidak akan dicatat ke buku kas
+                </strong>
+                . Tindakan ini berguna untuk membersihkan berkas yang salah unggah, buram, atau tidak valid.
+              </p>
+
+              <DialogFooter className="border-t border-[var(--line)] pt-3">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  disabled={isRejecting}
+                  onClick={() => setShowRejectConfirm(false)}
+                >
+                  Batal (Kembali)
+                </Button>
+                <Button
+                  variant="danger"
+                  size="sm"
+                  disabled={isRejecting}
+                  loading={isRejecting}
+                  onClick={() => void handleRejectSubmit()}
+                >
+                  {isRejecting ? 'Menghapus...' : 'Ya, Tolak & Hapus dari Antrean'}
+                </Button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
+
+          {/* Dialog Konfirmasi Posting Semua Transaksi Massal */}
+          <Dialog
+            open={showBatchConfirm}
+            onOpenChange={(open) => {
+              if (!isBatchPosting) setShowBatchConfirm(open);
+            }}
+          >
+            <DialogContent>
+              <DialogHeader>
+                <DialogTitle>
+                  Posting Semua {queue.length} Transaksi ke Buku Kas?
+                </DialogTitle>
+                <DialogDescription>
+                  Sistem akan memverifikasi dan memposting seluruh{' '}
                   <strong className="text-[var(--ink-primary)]">
-                    tidak akan dicatat ke buku kas
-                  </strong>
-                  . Tindakan ini berguna untuk membersihkan berkas yang salah unggah, buram, atau tidak valid.
-                </p>
+                    {queue.length} transaksi
+                  </strong>{' '}
+                  dari dokumen bukti transfer ini secara otomatis ke buku kas {kitchen.name} (Periode {kitchen.periodLabel}).
+                </DialogDescription>
+              </DialogHeader>
 
-                <div className="flex items-center justify-end gap-2 border-t border-[var(--line)] pt-3">
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    disabled={isRejecting}
-                    onClick={() => setShowRejectConfirm(false)}
-                  >
-                    Batal (Kembali)
-                  </Button>
-                  <Button
-                    variant="danger"
-                    size="sm"
-                    disabled={isRejecting}
-                    loading={isRejecting}
-                    onClick={() => void handleRejectSubmit()}
-                  >
-                    {isRejecting ? 'Menghapus...' : 'Ya, Tolak & Hapus dari Antrean'}
-                  </Button>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* Modal Konfirmasi Posting Semua Transaksi Massal */}
-          {showBatchConfirm && (
-            <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-              <div className="w-full max-w-md rounded-xl border border-[var(--line-strong)] bg-[var(--surface)] p-6 shadow-lg space-y-4">
-                <div className="space-y-1">
-                  <h3 className="text-sm font-bold text-[var(--ink-primary)]">
-                    Posting Semua {queue.length} Transaksi ke Buku Kas?
-                  </h3>
-                  <p className="text-xs text-[var(--ink-secondary)] leading-relaxed">
-                    Sistem akan memverifikasi dan memposting seluruh{' '}
-                    <strong className="text-[var(--ink-primary)]">
-                      {queue.length} transaksi
-                    </strong>{' '}
-                    dari dokumen bukti transfer ini secara otomatis ke buku kas {kitchen.name} (Periode {kitchen.periodLabel}).
-                  </p>
-                </div>
-
-                {isBatchPosting && batchProgress && (
-                  <div className="space-y-2 rounded-lg border border-[var(--line-subtle)] bg-[var(--surface-muted)] p-3">
-                    <div className="flex justify-between text-xs font-medium text-[var(--ink)]">
-                      <span>Memposting transaksi ke buku kas...</span>
-                      <span className="tabular-nums font-semibold">
-                        {batchProgress.current} dari {batchProgress.total} ({Math.round((batchProgress.current / batchProgress.total) * 100)}%)
-                      </span>
-                    </div>
-                    <div className="w-full bg-[var(--surface-subtle)] rounded-full h-2 overflow-hidden border border-[var(--line)]">
-                      <div
-                        className="bg-[var(--accent)] h-2 rounded-full transition-all duration-300"
-                        style={{
-                          width: `${Math.round((batchProgress.current / batchProgress.total) * 100)}%`,
-                        }}
-                      />
-                    </div>
+              {isBatchPosting && batchProgress && (
+                <div className="space-y-2 rounded-lg border border-[var(--line-subtle)] bg-[var(--surface-muted)] p-3">
+                  <div className="flex justify-between text-xs font-medium text-[var(--ink)]">
+                    <span>Memposting transaksi ke buku kas...</span>
+                    <span className="tabular-nums font-semibold">
+                      {batchProgress.current} dari {batchProgress.total} ({Math.round((batchProgress.current / batchProgress.total) * 100)}%)
+                    </span>
                   </div>
-                )}
-
-                <div className="flex items-center justify-end gap-2 border-t border-[var(--line)] pt-3">
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    disabled={isBatchPosting}
-                    onClick={() => setShowBatchConfirm(false)}
-                  >
-                    Batal
-                  </Button>
-                  <Button
-                    variant="primary"
-                    size="sm"
-                    disabled={isBatchPosting}
-                    loading={isBatchPosting}
-                    onClick={() => void handleBatchPostSubmit()}
-                  >
-                    Ya, Posting Semua ({queue.length})
-                  </Button>
+                  <div className="w-full bg-[var(--surface-subtle)] rounded-full h-2 overflow-hidden border border-[var(--line)]">
+                    <div
+                      className="bg-[var(--accent)] h-2 rounded-full transition-all duration-300"
+                      style={{
+                        width: `${Math.round((batchProgress.current / batchProgress.total) * 100)}%`,
+                      }}
+                    />
+                  </div>
                 </div>
-              </div>
-            </div>
-          )}
+              )}
+
+              <DialogFooter className="border-t border-[var(--line)] pt-3">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  disabled={isBatchPosting}
+                  onClick={() => setShowBatchConfirm(false)}
+                >
+                  Batal
+                </Button>
+                <Button
+                  variant="primary"
+                  size="sm"
+                  disabled={isBatchPosting}
+                  loading={isBatchPosting}
+                  onClick={() => void handleBatchPostSubmit()}
+                >
+                  Ya, Posting Semua ({queue.length})
+                </Button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
         </>
       )}
     </div>

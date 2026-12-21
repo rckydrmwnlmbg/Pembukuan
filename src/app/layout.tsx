@@ -13,7 +13,7 @@ export const plex = IBM_Plex_Sans({
 });
 
 export const metadata: Metadata = {
-  title: 'Kasdapur — Pembukuan Buku Kas per Dapur',
+  title: 'Kasdapur: Pembukuan Buku Kas per Dapur',
   description:
     'Dari bukti transfer ke buku kas Excel per dapur, dengan pemeriksaan manusia sebelum disimpan.',
 };

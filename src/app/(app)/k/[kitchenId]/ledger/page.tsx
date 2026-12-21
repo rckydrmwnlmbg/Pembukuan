@@ -39,10 +39,8 @@ export default async function KitchenLedgerPage({
     label: string;
   }> = [];
 
-  // 1. Ambil dari database Supabase nyata
   if (supabase && user.id !== '00000000-0000-4000-8000-000000000001') {
     try {
-      // Jalankan getSupabaseKitchenLedger terlebih dahulu agar auto-healing rekonsiliasi periode berjalan
       ledgerData = await getSupabaseKitchenLedger(
         supabase,
         kitchenId,
@@ -70,7 +68,6 @@ export default async function KitchenLedgerPage({
     }
   }
 
-  // 2. Fallback in-memory jika mode demo/test
   if (!ledgerData) {
     try {
       ledgerData = defaultLedgerStore.getKitchenLedger(kitchenId, {
@@ -183,7 +180,7 @@ export default async function KitchenLedgerPage({
   }
 
   return (
-    <main className="space-y-5">
+    <div className="space-y-5">
       <LedgerWorkspace
         key={serializedKitchen.periodId}
         kitchen={serializedKitchen}
@@ -192,6 +189,6 @@ export default async function KitchenLedgerPage({
         initialSummary={serializedSummary}
         reviewQueueCount={reviewQueueCount}
       />
-    </main>
+    </div>
   );
 }

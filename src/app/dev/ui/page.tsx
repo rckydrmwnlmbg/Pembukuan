@@ -36,8 +36,8 @@ function ShowcaseContent() {
   return (
     <div className="min-h-screen bg-[var(--canvas)] text-[var(--ink)] p-4 sm:p-8 space-y-10">
       <header className="max-w-4xl mx-auto border-b border-[var(--line)] pb-4">
-        <div className="inline-block px-2 py-0.5 rounded text-[11px] font-mono bg-[var(--neutral-subtle)] text-[var(--ink-muted)] mb-2">
-          Halaman Pengujian Desain Internal · /dev/ui
+        <div className="inline-block px-2 py-0.5 rounded text-[11px] font-mono bg-[var(--surface-muted)] text-[var(--ink-muted)] mb-2">
+          Halaman pengujian desain internal (/dev/ui)
         </div>
         <h1 className="text-xl font-bold text-[var(--ink)]">
           Showcase Komponen Dasar UI Kasdapur
@@ -48,10 +48,9 @@ function ShowcaseContent() {
       </header>
 
       <main className="max-w-4xl mx-auto space-y-8">
-        {/* 1. Tombol (Button) */}
         <section className="bg-[var(--surface)] border border-[var(--line)] rounded-lg p-5 space-y-3">
-          <h2 className="text-xs font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
-            1. Tombol (Button) — Varian & State
+          <h2 className="text-xs font-semibold text-[var(--ink-muted)]">
+            1. Tombol (Button): Varian & State
           </h2>
           <div className="flex flex-wrap items-center gap-3">
             <Button variant="primary">Simpan dan lanjut</Button>
@@ -67,10 +66,9 @@ function ShowcaseContent() {
           </div>
         </section>
 
-        {/* 2. Input & Field Nominal Rupiah */}
         <section className="bg-[var(--surface)] border border-[var(--line)] rounded-lg p-5 space-y-4">
-          <h2 className="text-xs font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
-            2. Input & Field Nominal Rupiah
+          <h2 className="text-xs font-semibold text-[var(--ink-muted)]">
+            2. Input dan field nominal rupiah
           </h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <Input
@@ -98,10 +96,9 @@ function ShowcaseContent() {
           </div>
         </section>
 
-        {/* 3. Select */}
         <section className="bg-[var(--surface)] border border-[var(--line)] rounded-lg p-5 space-y-3">
-          <h2 className="text-xs font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
-            3. Select Dropdown
+          <h2 className="text-xs font-semibold text-[var(--ink-muted)]">
+            3. Select dropdown
           </h2>
           <div className="max-w-sm">
             <Select
@@ -115,10 +112,9 @@ function ShowcaseContent() {
           </div>
         </section>
 
-        {/* 4. Badge Status */}
         <section className="bg-[var(--surface)] border border-[var(--line)] rounded-lg p-5 space-y-3">
-          <h2 className="text-xs font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
-            4. Badge Status (Ikon + Teks, Bukan Warna Saja)
+          <h2 className="text-xs font-semibold text-[var(--ink-muted)]">
+            4. Badge status (ikon dan teks)
           </h2>
           <div className="flex flex-wrap items-center gap-2">
             <Badge tone="ok">Cocok</Badge>
@@ -130,10 +126,9 @@ function ShowcaseContent() {
           </div>
         </section>
 
-        {/* 5. Tabel (Table) */}
         <section className="bg-[var(--surface)] border border-[var(--line)] rounded-lg p-5 space-y-3">
-          <h2 className="text-xs font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
-            5. Tabel Data (Header Sticky, Baris Tabular 44px)
+          <h2 className="text-xs font-semibold text-[var(--ink-muted)]">
+            5. Tabel data (header sticky, baris tabular 44px)
           </h2>
           <div className="border border-[var(--line)] rounded-md overflow-hidden">
             <Table>
@@ -165,9 +160,7 @@ function ShowcaseContent() {
                   <TableCell alignRight tabular>
                     Rp 115.000.000
                   </TableCell>
-                  <TableCell alignRight tabular>
-                    —
-                  </TableCell>
+                  <TableCell alignRight tabular></TableCell>
                   <TableCell alignRight tabular className="font-semibold">
                     Rp 115.000.000
                   </TableCell>
@@ -178,9 +171,7 @@ function ShowcaseContent() {
                   </TableCell>
                   <TableCell tabular>02 Mar 2026</TableCell>
                   <TableCell>Pembelian beras & telur 150 kg</TableCell>
-                  <TableCell alignRight tabular>
-                    —
-                  </TableCell>
+                  <TableCell alignRight tabular></TableCell>
                   <TableCell alignRight tabular>
                     Rp 3.250.000
                   </TableCell>
@@ -193,10 +184,9 @@ function ShowcaseContent() {
           </div>
         </section>
 
-        {/* 6. Dialog & Toast */}
         <section className="bg-[var(--surface)] border border-[var(--line)] rounded-lg p-5 space-y-3">
-          <h2 className="text-xs font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
-            6. Dialog Konfirmasi & Toast
+          <h2 className="text-xs font-semibold text-[var(--ink-muted)]">
+            6. Dialog konfirmasi dan toast
           </h2>
           <div className="flex flex-wrap items-center gap-3">
             <Dialog>
@@ -258,10 +248,9 @@ function ShowcaseContent() {
           </div>
         </section>
 
-        {/* 7. Tabs */}
         <section className="bg-[var(--surface)] border border-[var(--line)] rounded-lg p-5 space-y-3">
-          <h2 className="text-xs font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
-            7. Tabs Navigasi
+          <h2 className="text-xs font-semibold text-[var(--ink-muted)]">
+            7. Tabs navigasi
           </h2>
           <Tabs defaultValue="overview">
             <TabsList>
@@ -281,10 +270,9 @@ function ShowcaseContent() {
           </Tabs>
         </section>
 
-        {/* 8. Skeleton & EmptyState */}
         <section className="bg-[var(--surface)] border border-[var(--line)] rounded-lg p-5 space-y-4">
-          <h2 className="text-xs font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
-            8. Skeleton & Empty State (Tanpa Ilustrasi Kartun)
+          <h2 className="text-xs font-semibold text-[var(--ink-muted)]">
+            8. Skeleton dan kondisi kosong
           </h2>
           <div className="space-y-2 max-w-sm">
             <p className="text-xs text-[var(--ink-muted)]">Skeleton memuat:</p>

@@ -16,6 +16,15 @@ import {
   KeyRound,
 } from 'lucide-react';
 import { PeriodEquation } from '@/components/domain/PeriodEquation';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/Dialog';
+import { Skeleton } from '@/components/ui/Skeleton';
 import { formatRupiahNumber, formatPeriodLabel } from '@/lib/format';
 
 interface KitchenSettingsData {
@@ -102,7 +111,7 @@ export default function KitchenSettingsPage({
   const [unlockReason, setUnlockReason] = useState('');
   const [actionLoading, setActionLoading] = useState(false);
 
-  // Modal Pemulihan MFA Perangkat Hilang (PRD E18)
+  // Modal Pemulihan MFA Perangkat Hilang
   const [showMfaResetModal, setShowMfaResetModal] = useState(false);
   const [targetMemberForMfa, setTargetMemberForMfa] =
     useState<KitchenMemberItem | null>(null);
@@ -117,7 +126,7 @@ export default function KitchenSettingsPage({
         setMembers(data.members || []);
       }
     } catch {
-      // Ignore
+      // Abaikan kegagalan jaringan saat memuat daftar anggota
     }
   }, [kitchenId]);
 
@@ -166,7 +175,7 @@ export default function KitchenSettingsPage({
         await fetchMembers();
       }
     } catch {
-      // Ignore
+      // Abaikan kegagalan jaringan saat memperbarui peran anggota
     }
   }
 
@@ -191,7 +200,7 @@ export default function KitchenSettingsPage({
         await fetchMembers();
       }
     } catch {
-      // Ignore
+      // Abaikan kegagalan jaringan saat menghapus anggota
     }
   }
 
@@ -478,8 +487,25 @@ export default function KitchenSettingsPage({
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-[var(--canvas)] flex items-center justify-center p-6 text-[var(--ink-muted)]">
-        Memuat pengaturan dapur...
+      <div
+        role="status"
+        aria-live="polite"
+        className="space-y-6"
+      >
+        <span className="sr-only">Memuat pengaturan dapur...</span>
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="space-y-2">
+            <Skeleton className="h-3 w-48" />
+            <Skeleton className="h-6 w-64" />
+          </div>
+          <div className="flex gap-2">
+            <Skeleton className="h-8 w-36" />
+            <Skeleton className="h-8 w-24" />
+          </div>
+        </div>
+        <Skeleton className="h-24 w-full rounded-lg" />
+        <Skeleton className="h-44 w-full rounded-lg" />
+        <Skeleton className="h-64 w-full rounded-lg" />
       </div>
     );
   }
@@ -530,34 +556,35 @@ export default function KitchenSettingsPage({
             href={`/k/${kitchenId}/audit`}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-[var(--line)] bg-[var(--surface)] text-xs font-medium text-[var(--ink)] hover:bg-[var(--surface-muted)] transition-colors"
           >
-            <History className="w-3.5 h-3.5" />
+            <History className="w-3.5 h-3.5" aria-hidden="true" />
             Riwayat Perubahan
           </Link>
           <Link
             href={`/k/${kitchenId}/ledger`}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-[var(--accent)] text-xs font-medium text-[var(--ink-on-accent,#fff)] hover:opacity-90 transition-opacity"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-[var(--accent)] text-xs font-medium text-[var(--ink-on-accent)] hover:opacity-90 transition-opacity"
           >
             Buku Kas
           </Link>
         </div>
       </div>
 
-        {/* Notifikasi feedback */}
         {errorMsg && (
-          <div className="p-3.5 rounded-md bg-[var(--danger-subtle)] border border-[var(--danger)] text-xs text-[var(--danger)]">
+          <div
+            role="alert"
+            className="p-3.5 rounded-md bg-[var(--danger-subtle)] border border-[var(--danger)] text-xs text-[var(--danger)]"
+          >
             {errorMsg}
           </div>
         )}
         {successMsg && (
           <div className="p-3.5 rounded-md bg-[var(--ok-subtle)] border border-[var(--ok)] text-xs text-[var(--ok)] flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4 shrink-0" />
+            <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
             <span>{successMsg}</span>
           </div>
         )}
 
-        {/* Strip Persamaan Saldo Periode Penuh (DESIGN.md 8.1 & M4 Task 4) */}
         <div>
-          <h2 className="text-sm font-semibold text-[var(--ink-base)] mb-2">
+          <h2 className="text-sm font-semibold text-[var(--ink)] mb-2">
             Status Saldo Periode
           </h2>
           <PeriodEquation
@@ -578,32 +605,31 @@ export default function KitchenSettingsPage({
           />
         </div>
 
-        {/* Panel Tutup Buku & Perpindahan Periode (PRD FR-F8) */}
         <div className="bg-[var(--surface)] border border-[var(--line)] rounded-lg p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--line)] pb-3">
             <div>
-              <h3 className="text-sm font-semibold text-[var(--ink-base)]">
+              <h3 className="text-sm font-semibold text-[var(--ink)]">
                 Tutup Buku & Perpindahan Periode ({formatPeriodLabel(settings.year, settings.month)})
               </h3>
               <p className="text-xs text-[var(--ink-muted)]">
-                Alur tutup buku resmi: Kunci transaksi periode ini, lalu bawa saldo akhir menjadi saldo awal periode berikutnya secara otomatis (PRD FR-F8).
+                Alur tutup buku resmi: Kunci transaksi periode ini, lalu bawa saldo akhir menjadi saldo awal periode berikutnya secara otomatis.
               </p>
             </div>
             <span
               className={`inline-flex items-center gap-1 px-2.5 py-1 rounded text-xs font-medium border ${
                 isLocked
-                  ? 'bg-[var(--neutral-subtle)] text-[var(--ink-muted)] border-[var(--line)]'
-                  : 'bg-[var(--surface)] text-[var(--ink-base)] border-[var(--line)]'
+                  ? 'bg-[var(--surface-muted)] text-[var(--ink-muted)] border-[var(--line)]'
+                  : 'bg-[var(--surface)] text-[var(--ink)] border-[var(--line)]'
               }`}
             >
               {isLocked ? (
                 <>
-                  <Lock className="w-3.5 h-3.5" />
+                  <Lock className="w-3.5 h-3.5" aria-hidden="true" />
                   <span>Periode Terkunci</span>
                 </>
               ) : (
                 <>
-                  <Unlock className="w-3.5 h-3.5 text-[var(--ink-subtle)]" />
+                  <Unlock className="w-3.5 h-3.5 text-[var(--ink-subtle)]" aria-hidden="true" />
                   <span>Periode Terbuka</span>
                 </>
               )}
@@ -622,16 +648,16 @@ export default function KitchenSettingsPage({
                   <button
                     type="button"
                     onClick={() => setShowLockModal(true)}
-                    className="inline-flex items-center gap-2 px-4 py-2 rounded-md bg-[var(--surface)] border border-[var(--line)] text-xs font-semibold text-[var(--ink-base)] hover:bg-[var(--neutral-subtle)] transition-colors"
+                    className="inline-flex items-center gap-2 px-4 py-2 rounded-md bg-[var(--surface)] border border-[var(--line)] text-xs font-semibold text-[var(--ink)] hover:bg-[var(--surface-muted)] transition-colors"
                   >
-                    <Lock className="w-3.5 h-3.5 text-[var(--warning)]" />
+                    <Lock className="w-3.5 h-3.5 text-[var(--warn)]" aria-hidden="true" />
                     Kunci Periode Ini & Siapkan Transisi
                   </button>
                   <Link
                     href={`/k/${kitchenId}/ledger`}
                     className="inline-flex items-center gap-1.5 text-xs text-[var(--accent)] hover:underline"
                   >
-                    Atau buka periode baru langsung dari menu Buku Kas &rarr;
+                    Atau buka periode baru langsung dari menu Buku Kas
                   </Link>
                 </div>
               </div>
@@ -640,7 +666,7 @@ export default function KitchenSettingsPage({
                 <p className="text-xs text-[var(--ink-muted)]">
                   Periode ini sudah dikunci. Transaksi tidak dapat diubah di
                   database. Saldo akhir sebesar{' '}
-                  <strong className="text-[var(--ink-base)]">
+                  <strong className="text-[var(--ink)]">
                     Rp{' '}
                     {formatRupiahNumber(
                       BigInt(
@@ -657,18 +683,18 @@ export default function KitchenSettingsPage({
                     type="button"
                     onClick={handleTransitionPeriod}
                     disabled={actionLoading}
-                    className="inline-flex items-center gap-2 px-4 py-2 rounded-md bg-[var(--accent)] text-xs font-semibold text-[var(--ink-on-accent,#fff)] hover:opacity-90 disabled:opacity-50 transition-opacity"
+                    className="inline-flex items-center gap-2 px-4 py-2 rounded-md bg-[var(--accent)] text-xs font-semibold text-[var(--ink-on-accent)] hover:opacity-90 disabled:opacity-50 transition-opacity"
                   >
-                    <Calendar className="w-3.5 h-3.5" />
+                    <Calendar className="w-3.5 h-3.5" aria-hidden="true" />
                     Buka Periode Baru ({settings.month === 12 ? 1 : settings.month + 1}/{settings.month === 12 ? settings.year + 1 : settings.year})
                   </button>
 
                   <button
                     type="button"
                     onClick={() => setShowUnlockModal(true)}
-                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-md border border-[var(--line)] bg-[var(--surface)] text-xs font-medium text-[var(--ink-muted)] hover:text-[var(--ink-base)] hover:bg-[var(--neutral-subtle)] transition-colors"
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-md border border-[var(--line)] bg-[var(--surface)] text-xs font-medium text-[var(--ink-muted)] hover:text-[var(--ink)] hover:bg-[var(--surface-muted)] transition-colors"
                   >
-                    <Unlock className="w-3.5 h-3.5" />
+                    <Unlock className="w-3.5 h-3.5" aria-hidden="true" />
                     Buka Kembali (Khusus Admin)
                   </button>
                 </div>
@@ -677,138 +703,161 @@ export default function KitchenSettingsPage({
           </div>
         </div>
 
-        {/* Form Pengaturan Dapur (M4 Task 1) */}
         <form
           onSubmit={handleSaveSettings}
           className="bg-[var(--surface)] border border-[var(--line)] rounded-lg p-5 space-y-4"
         >
           <div className="border-b border-[var(--line)] pb-3">
-            <h3 className="text-sm font-semibold text-[var(--ink-base)]">
+            <h3 className="text-sm font-semibold text-[var(--ink)]">
               Informasi Rekening & Dapur
             </h3>
             <p className="text-xs text-[var(--ink-muted)]">
               Satu dapur memiliki tepat satu nomor rekening bank yang
-              terenkripsi secara aman (PRD FR-F2).
+              terenkripsi secara aman.
             </p>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
-            {/* Nama Dapur */}
             <div className="space-y-1.5">
-              <label className="font-medium text-[var(--ink-muted)]">
+              <label
+                htmlFor="kitchen-name"
+                className="font-medium text-[var(--ink-muted)]"
+              >
                 Nama Dapur (SPPG)
               </label>
               <input
+                id="kitchen-name"
                 type="text"
                 required
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                className="w-full rounded-md border border-[var(--line)] bg-[var(--surface)] px-3 py-2 text-xs text-[var(--ink-base)] focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
+                className="w-full rounded-md border border-[var(--line)] bg-[var(--surface)] px-3 py-2 text-xs text-[var(--ink)] focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
               />
             </div>
 
-            {/* Kode Dapur */}
             <div className="space-y-1.5">
-              <label className="font-medium text-[var(--ink-muted)]">
+              <label
+                htmlFor="kitchen-code"
+                className="font-medium text-[var(--ink-muted)]"
+              >
                 Kode Dapur (Unik)
               </label>
               <input
+                id="kitchen-code"
                 type="text"
                 required
                 value={code}
                 onChange={(e) => setCode(e.target.value)}
-                className="w-full rounded-md border border-[var(--line)] bg-[var(--surface)] px-3 py-2 text-xs font-mono text-[var(--ink-base)] focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
+                className="w-full rounded-md border border-[var(--line)] bg-[var(--surface)] px-3 py-2 text-xs font-mono text-[var(--ink)] focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
               />
             </div>
 
-            {/* Nama PJ */}
             <div className="space-y-1.5">
-              <label className="font-medium text-[var(--ink-muted)]">
+              <label
+                htmlFor="kitchen-pj"
+                className="font-medium text-[var(--ink-muted)]"
+              >
                 Penanggung Jawab (PJ)
               </label>
               <input
+                id="kitchen-pj"
                 type="text"
                 required
                 value={pjName}
                 onChange={(e) => setPjName(e.target.value)}
-                className="w-full rounded-md border border-[var(--line)] bg-[var(--surface)] px-3 py-2 text-xs text-[var(--ink-base)] focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
+                className="w-full rounded-md border border-[var(--line)] bg-[var(--surface)] px-3 py-2 text-xs text-[var(--ink)] focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
               />
             </div>
 
-            {/* Kode Bank */}
             <div className="space-y-1.5">
-              <label className="font-medium text-[var(--ink-muted)]">
+              <label
+                htmlFor="kitchen-bank-code"
+                className="font-medium text-[var(--ink-muted)]"
+              >
                 Kode Bank
               </label>
               <input
+                id="kitchen-bank-code"
                 type="text"
                 required
                 value={bankCode}
                 onChange={(e) => setBankCode(e.target.value.toUpperCase())}
-                className="w-full rounded-md border border-[var(--line)] bg-[var(--surface)] px-3 py-2 text-xs uppercase font-mono text-[var(--ink-base)] focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
+                className="w-full rounded-md border border-[var(--line)] bg-[var(--surface)] px-3 py-2 text-xs uppercase font-mono text-[var(--ink)] focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
               />
             </div>
 
-            {/* Nomor Rekening */}
             <div className="space-y-1.5 sm:col-span-2">
-              <label className="font-medium text-[var(--ink-muted)]">
+              <label
+                htmlFor="kitchen-account-no"
+                className="font-medium text-[var(--ink-muted)]"
+              >
                 Nomor Rekening Bank (Terenkripsi AES-256-GCM)
               </label>
               <div className="flex flex-col sm:flex-row gap-2 items-start sm:items-center">
-                <div className="px-3 py-2 rounded-md border border-[var(--line)] bg-[var(--neutral-subtle)] text-xs font-mono text-[var(--ink-muted)] shrink-0">
+                <div className="px-3 py-2 rounded-md border border-[var(--line)] bg-[var(--surface-muted)] text-xs font-mono text-[var(--ink-muted)] shrink-0">
                   Tersimpan: ••••••••{settings.accountNoLast4}
                 </div>
                 <input
+                  id="kitchen-account-no"
                   type="text"
                   placeholder="Ketik nomor rekening baru untuk mengubah..."
                   value={newAccountNo}
                   onChange={(e) => setNewAccountNo(e.target.value)}
-                  className="w-full rounded-md border border-[var(--line)] bg-[var(--surface)] px-3 py-2 text-xs font-mono text-[var(--ink-base)] focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
+                  className="w-full rounded-md border border-[var(--line)] bg-[var(--surface)] px-3 py-2 text-xs font-mono text-[var(--ink)] focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
                 />
               </div>
             </div>
 
-            {/* Biaya Admin Default */}
             <div className="space-y-1.5">
-              <label className="font-medium text-[var(--ink-muted)]">
+              <label
+                htmlFor="kitchen-admin-fee"
+                className="font-medium text-[var(--ink-muted)]"
+              >
                 Biaya Admin Bank Default (Rp)
               </label>
               <input
+                id="kitchen-admin-fee"
                 type="text"
                 required
                 value={adminFeeDefault}
                 onChange={(e) =>
                   setAdminFeeDefault(e.target.value.replace(/\D/g, ''))
                 }
-                className="w-full rounded-md border border-[var(--line)] bg-[var(--surface)] px-3 py-2 text-xs tabular-nums text-[var(--ink-base)] focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
+                className="w-full rounded-md border border-[var(--line)] bg-[var(--surface)] px-3 py-2 text-xs tabular-nums text-[var(--ink)] focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
               />
             </div>
 
-            {/* Saldo Awal Awal Periode */}
             <div className="space-y-1.5">
-              <label className="font-medium text-[var(--ink-muted)]">
+              <label
+                htmlFor="kitchen-opening-balance"
+                className="font-medium text-[var(--ink-muted)]"
+              >
                 Saldo Awal Periode Berjalan (Rp)
               </label>
               <input
+                id="kitchen-opening-balance"
                 type="text"
                 value={initialOpeningBalance}
                 onChange={(e) =>
                   setInitialOpeningBalance(e.target.value.replace(/\D/g, ''))
                 }
-                className="w-full rounded-md border border-[var(--line)] bg-[var(--surface)] px-3 py-2 text-xs tabular-nums text-[var(--ink-base)] focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
+                className="w-full rounded-md border border-[var(--line)] bg-[var(--surface)] px-3 py-2 text-xs tabular-nums text-[var(--ink)] focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
               />
             </div>
 
-            {/* Bulan Periode Berjalan */}
             <div className="space-y-1.5">
-              <label className="font-medium text-[var(--ink-muted)]">
+              <label
+                htmlFor="kitchen-period-month"
+                className="font-medium text-[var(--ink-muted)]"
+              >
                 Bulan Periode Berjalan
               </label>
               <select
+                id="kitchen-period-month"
                 disabled={isLocked}
                 value={periodMonth}
                 onChange={(e) => setPeriodMonth(Number(e.target.value))}
-                className="w-full rounded-md border border-[var(--line)] bg-[var(--surface)] px-3 py-2 text-xs text-[var(--ink-base)] disabled:opacity-50 focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
+                className="w-full rounded-md border border-[var(--line)] bg-[var(--surface)] px-3 py-2 text-xs text-[var(--ink)] disabled:opacity-50 focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
               >
                 <option value={1}>Januari</option>
                 <option value={2}>Februari</option>
@@ -825,19 +874,22 @@ export default function KitchenSettingsPage({
               </select>
             </div>
 
-            {/* Tahun Periode Berjalan */}
             <div className="space-y-1.5">
-              <label className="font-medium text-[var(--ink-muted)]">
+              <label
+                htmlFor="kitchen-period-year"
+                className="font-medium text-[var(--ink-muted)]"
+              >
                 Tahun Periode Berjalan
               </label>
               <input
+                id="kitchen-period-year"
                 type="number"
                 min={2020}
                 max={2050}
                 disabled={isLocked}
                 value={periodYear}
                 onChange={(e) => setPeriodYear(Number(e.target.value))}
-                className="w-full rounded-md border border-[var(--line)] bg-[var(--surface)] px-3 py-2 text-xs tabular-nums text-[var(--ink-base)] disabled:opacity-50 focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
+                className="w-full rounded-md border border-[var(--line)] bg-[var(--surface)] px-3 py-2 text-xs tabular-nums text-[var(--ink)] disabled:opacity-50 focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
               />
             </div>
           </div>
@@ -846,21 +898,20 @@ export default function KitchenSettingsPage({
             <button
               type="submit"
               disabled={saving}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-md bg-[var(--accent)] text-xs font-semibold text-[var(--ink-on-accent,#fff)] hover:opacity-90 disabled:opacity-50 transition-opacity"
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-md bg-[var(--accent)] text-xs font-semibold text-[var(--ink-on-accent)] hover:opacity-90 disabled:opacity-50 transition-opacity"
             >
-              <Save className="w-3.5 h-3.5" />
+              <Save className="w-3.5 h-3.5" aria-hidden="true" />
               {saving ? 'Menyimpan...' : 'Simpan Pengaturan'}
             </button>
           </div>
         </form>
 
-        {/* Section: Kelola Anggota & Pengawas Dapur */}
         <div className="bg-[var(--surface)] border border-[var(--line)] rounded-lg p-5 space-y-4">
           <div className="border-b border-[var(--line)] pb-3 flex items-center justify-between">
             <div>
               <div className="flex items-center gap-2">
-                <Users className="w-4 h-4 text-[var(--accent)]" />
-                <h3 className="text-sm font-semibold text-[var(--ink-base)]">
+                <Users className="w-4 h-4 text-[var(--accent)]" aria-hidden="true" />
+                <h3 className="text-sm font-semibold text-[var(--ink)]">
                   Pengelola & Pengawas Dapur
                 </h3>
               </div>
@@ -874,27 +925,33 @@ export default function KitchenSettingsPage({
           </div>
 
           {memberSuccess && (
-            <div className="p-3 rounded-md bg-[var(--ok-subtle,#e6f4ea)] text-xs text-[var(--ok,#137333)] flex items-center gap-2">
-              <CheckCircle2 className="w-4 h-4 shrink-0" />
+            <div className="p-3 rounded-md bg-[var(--ok-subtle)] text-xs text-[var(--ok)] flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
               <span>{memberSuccess}</span>
             </div>
           )}
 
           {memberError && (
-            <div className="p-3 rounded-md bg-[var(--danger-subtle,#fce8e6)] text-xs text-[var(--danger,#c5221f)] flex items-center gap-2">
-              <AlertTriangle className="w-4 h-4 shrink-0" />
+            <div
+              role="alert"
+              className="p-3 rounded-md bg-[var(--danger-subtle)] text-xs text-[var(--danger)] flex items-center gap-2"
+            >
+              <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden="true" />
               <span>{memberError}</span>
             </div>
           )}
 
-          {/* Form Tambah Anggota */}
           <form onSubmit={handleAddMember} className="p-3.5 rounded-lg border border-[var(--line)] bg-[var(--surface-muted)] space-y-3">
             <div className="text-xs font-semibold text-[var(--ink)] flex items-center gap-1.5">
-              <UserPlus className="w-3.5 h-3.5 text-[var(--accent)]" />
+              <UserPlus className="w-3.5 h-3.5 text-[var(--accent)]" aria-hidden="true" />
               <span>Beri Akses ke Akun Terdaftar</span>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+              <label htmlFor="new-member-email" className="sr-only">
+                Email akun baru
+              </label>
               <input
+                id="new-member-email"
                 type="email"
                 required
                 placeholder="Email akun (misal: pengawas@yayasan.org)"
@@ -902,7 +959,11 @@ export default function KitchenSettingsPage({
                 onChange={(e) => setNewMemberEmail(e.target.value)}
                 className="sm:col-span-6 rounded-md border border-[var(--line-strong)] bg-[var(--surface)] px-3 py-1.5 text-xs text-[var(--ink)] focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
               />
+              <label htmlFor="new-member-role" className="sr-only">
+                Peran akun baru
+              </label>
               <select
+                id="new-member-role"
                 value={newMemberRole}
                 onChange={(e) =>
                   setNewMemberRole(
@@ -919,25 +980,93 @@ export default function KitchenSettingsPage({
               <button
                 type="submit"
                 disabled={memberLoading}
-                className="sm:col-span-3 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-md bg-[var(--accent)] text-xs font-semibold text-[var(--ink-on-accent,#fff)] hover:opacity-90 disabled:opacity-50 transition-opacity"
+                className="sm:col-span-3 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-md bg-[var(--accent)] text-xs font-semibold text-[var(--ink-on-accent)] hover:opacity-90 disabled:opacity-50 transition-opacity"
               >
-                <UserPlus className="w-3.5 h-3.5" />
+                <UserPlus className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>{memberLoading ? 'Menambahkan...' : 'Tambah Akses'}</span>
               </button>
             </div>
             <p className="text-[11px] text-[var(--ink-muted)]">
-              Jika akun belum terdaftar, sistem akan otomatis mengirim surel undangan resmi dengan tautan untuk menetapkan kata sandi (FR-F1.3).
+              Jika akun belum terdaftar, sistem akan otomatis mengirim surel undangan resmi dengan tautan untuk menetapkan kata sandi.
             </p>
           </form>
 
-          {/* Tabel Daftar Anggota */}
-          <div className="overflow-x-auto rounded-lg border border-[var(--line)]">
+          <div className="md:hidden space-y-2.5">
+            {members.map((m) => (
+              <div
+                key={m.userId}
+                className="rounded-lg border border-[var(--line)] bg-[var(--surface)] p-3.5 space-y-2.5 text-xs"
+              >
+                <div className="font-medium text-[var(--ink)] break-all">
+                  {m.email}
+                </div>
+                <div className="space-y-1">
+                  <label
+                    htmlFor={`member-role-mobile-${m.userId}`}
+                    className="text-[11px] font-medium text-[var(--ink-muted)]"
+                  >
+                    Peran (Role)
+                  </label>
+                  <select
+                    id={`member-role-mobile-${m.userId}`}
+                    aria-label={`Peran untuk ${m.email}`}
+                    value={m.role}
+                    onChange={(e) =>
+                      handleUpdateMemberRole(
+                        m.userId,
+                        e.target.value as
+                          | 'admin'
+                          | 'maker'
+                          | 'approver'
+                          | 'viewer',
+                      )
+                    }
+                    className="w-full rounded border border-[var(--line-strong)] bg-[var(--surface)] px-2.5 py-2 text-xs font-medium text-[var(--ink)] focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
+                  >
+                    <option value="admin">Admin (Penuh)</option>
+                    <option value="maker">Maker (Operasional)</option>
+                    <option value="approver">Pengawas (Approver)</option>
+                    <option value="viewer">Viewer (Baca Saja)</option>
+                  </select>
+                </div>
+                <div className="flex items-center justify-end gap-2 pt-1 border-t border-[var(--line)]">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTargetMemberForMfa(m);
+                      setMfaResetReason('');
+                      setShowMfaResetModal(true);
+                    }}
+                    className="inline-flex min-h-[44px] sm:min-h-0 items-center gap-1.5 px-3 py-1.5 rounded text-xs font-medium text-[var(--ink-muted)] hover:text-[var(--ink)] hover:bg-[var(--surface-muted)] transition-colors border border-[var(--line)]"
+                  >
+                    <KeyRound className="w-3.5 h-3.5 text-[var(--accent)]" aria-hidden="true" />
+                    <span>Reset MFA</span>
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`Hapus akses ${m.email}`}
+                    onClick={() => handleDeleteMember(m.userId, m.email)}
+                    className="min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 inline-flex items-center justify-center p-1 rounded text-[var(--danger)] hover:bg-[var(--danger-subtle)] transition-colors"
+                  >
+                    <Trash2 className="w-4 h-4" aria-hidden="true" />
+                  </button>
+                </div>
+              </div>
+            ))}
+            {members.length === 0 && (
+              <div className="rounded-lg border border-[var(--line)] px-3.5 py-6 text-center text-xs text-[var(--ink-muted)]">
+                Belum ada akun lain yang diberi akses ke dapur ini.
+              </div>
+            )}
+          </div>
+
+          <div className="hidden md:block overflow-x-auto rounded-lg border border-[var(--line)]">
             <table className="w-full text-xs text-left">
               <thead className="bg-[var(--surface-muted)] text-[var(--ink-muted)] border-b border-[var(--line)]">
                 <tr>
-                  <th className="px-3.5 py-2 font-medium">Email Akun</th>
-                  <th className="px-3.5 py-2 font-medium">Peran (Role)</th>
-                  <th className="px-3.5 py-2 font-medium text-right">Aksi</th>
+                  <th scope="col" className="px-3.5 py-2 font-medium">Email Akun</th>
+                  <th scope="col" className="px-3.5 py-2 font-medium">Peran (Role)</th>
+                  <th scope="col" className="px-3.5 py-2 font-medium text-right">Aksi</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--line)]">
@@ -948,6 +1077,7 @@ export default function KitchenSettingsPage({
                     </td>
                     <td className="px-3.5 py-2.5">
                       <select
+                        aria-label={`Peran untuk ${m.email}`}
                         value={m.role}
                         onChange={(e) =>
                           handleUpdateMemberRole(
@@ -976,19 +1106,20 @@ export default function KitchenSettingsPage({
                             setMfaResetReason('');
                             setShowMfaResetModal(true);
                           }}
-                          title="Reset Autentikator MFA (E18)"
-                          className="inline-flex items-center gap-1 px-2 py-1 rounded text-[11px] font-medium text-[var(--ink-muted)] hover:text-[var(--ink)] hover:bg-[var(--neutral-subtle)] transition-colors border border-[var(--line)]"
+                          title="Reset Autentikator MFA"
+                          className="inline-flex items-center gap-1 px-2 py-1 rounded text-[11px] font-medium text-[var(--ink-muted)] hover:text-[var(--ink)] hover:bg-[var(--surface-muted)] transition-colors border border-[var(--line)]"
                         >
-                          <KeyRound className="w-3 h-3 text-[var(--accent)]" />
+                          <KeyRound className="w-3 h-3 text-[var(--accent)]" aria-hidden="true" />
                           <span>Reset MFA</span>
                         </button>
                         <button
                           type="button"
+                          aria-label={`Hapus akses ${m.email}`}
                           onClick={() => handleDeleteMember(m.userId, m.email)}
                           title="Hapus Akses"
-                          className="p-1 rounded text-[var(--danger)] hover:bg-[var(--danger-subtle,#fce8e6)] transition-colors"
+                          className="min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 inline-flex items-center justify-center p-1 rounded text-[var(--danger)] hover:bg-[var(--danger-subtle)] transition-colors"
                         >
-                          <Trash2 className="w-3.5 h-3.5" />
+                          <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                         </button>
                       </div>
                     </td>
@@ -1009,184 +1140,204 @@ export default function KitchenSettingsPage({
           </div>
         </div>
 
-        {/* Modal Konfirmasi Kunci Periode */}
-        {showLockModal && (
-          <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
-            <div className="w-full max-w-md bg-[var(--surface)] border border-[var(--line)] rounded-lg p-5 space-y-4 shadow-xl">
-              <div className="flex items-center gap-2 text-[var(--warning)]">
-                <AlertTriangle className="w-5 h-5 shrink-0" />
-                <h4 className="text-sm font-semibold text-[var(--ink-base)]">
-                  Konfirmasi Penguncian Periode
-                </h4>
-              </div>
-
-              <p className="text-xs text-[var(--ink-muted)] leading-relaxed">
+        <Dialog
+          open={showLockModal}
+          onOpenChange={(open) => {
+            if (!actionLoading) setShowLockModal(open);
+          }}
+        >
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2 text-[var(--ink)]">
+                <AlertTriangle className="w-5 h-5 shrink-0 text-[var(--warn)]" aria-hidden="true" />
+                <span>Konfirmasi Penguncian Periode</span>
+              </DialogTitle>
+              <DialogDescription>
                 Periode yang dikunci tidak dapat menerima transaksi baru atau
                 perubahan nilai saldo. Seluruh baris transaksi akan dibekukan di
                 database.
-              </p>
+              </DialogDescription>
+            </DialogHeader>
 
-              {totalDrafts > 0 && (
-                <div className="p-3 rounded-md bg-[var(--warning-subtle)] border border-[var(--warning)] text-xs text-[var(--ink-base)] space-y-2">
-                  <p className="font-medium text-[var(--warning-text,inherit)]">
-                    Perhatian: Masih terdapat {totalDrafts} draf bukti transfer
-                    yang belum diposting.
-                  </p>
-                  <label className="flex items-center gap-2 cursor-pointer pt-1">
-                    <input
-                      type="checkbox"
-                      checked={forceLockDrafts}
-                      onChange={(e) => setForceLockDrafts(e.target.checked)}
-                      className="rounded border-[var(--line)] text-[var(--accent)]"
-                    />
-                    <span>
-                      Saya paham dan tetap ingin mengunci periode ini dengan draf
-                      tertunda.
-                    </span>
-                  </label>
-                </div>
-              )}
-
-              <div className="flex items-center justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setShowLockModal(false)}
-                  className="px-3 py-1.5 rounded-md border border-[var(--line)] text-xs text-[var(--ink-muted)] hover:bg-[var(--neutral-subtle)]"
-                >
-                  Batal
-                </button>
-                <button
-                  type="button"
-                  onClick={handleLockPeriod}
-                  disabled={
-                    actionLoading || (totalDrafts > 0 && !forceLockDrafts)
-                  }
-                  className="px-4 py-1.5 rounded-md bg-[var(--accent)] text-xs font-semibold text-[var(--ink-on-accent,#fff)] hover:opacity-90 disabled:opacity-50"
-                >
-                  {actionLoading ? 'Mengunci...' : 'Ya, Kunci Periode'}
-                </button>
+            {totalDrafts > 0 && (
+              <div className="p-3 rounded-md bg-[var(--warn-subtle)] border border-[var(--warn)] text-xs text-[var(--ink)] space-y-2">
+                <p className="font-medium text-[var(--warn)]">
+                  Perhatian: Masih terdapat {totalDrafts} draf bukti transfer
+                  yang belum diposting.
+                </p>
+                <label className="flex items-center gap-2 cursor-pointer pt-1">
+                  <input
+                    type="checkbox"
+                    checked={forceLockDrafts}
+                    onChange={(e) => setForceLockDrafts(e.target.checked)}
+                    className="rounded border-[var(--line)] text-[var(--accent)]"
+                  />
+                  <span>
+                    Saya paham dan tetap ingin mengunci periode ini dengan draf
+                    tertunda.
+                  </span>
+                </label>
               </div>
-            </div>
-          </div>
-        )}
+            )}
 
-        {/* Modal Buka Kembali Periode (Khusus Admin) */}
-        {showUnlockModal && (
-          <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
-            <div className="w-full max-w-md bg-[var(--surface)] border border-[var(--line)] rounded-lg p-5 space-y-4 shadow-xl">
-              <div className="flex items-center gap-2">
-                <Unlock className="w-5 h-5 text-[var(--accent)]" />
-                <h4 className="text-sm font-semibold text-[var(--ink-base)]">
-                  Buka Kembali Periode Terkunci
-                </h4>
-              </div>
+            <DialogFooter>
+              <button
+                type="button"
+                disabled={actionLoading}
+                onClick={() => setShowLockModal(false)}
+                className="px-3 py-1.5 rounded-md border border-[var(--line)] text-xs text-[var(--ink-muted)] hover:bg-[var(--surface-muted)]"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                onClick={handleLockPeriod}
+                disabled={
+                  actionLoading || (totalDrafts > 0 && !forceLockDrafts)
+                }
+                className="px-4 py-1.5 rounded-md bg-[var(--accent)] text-xs font-semibold text-[var(--ink-on-accent)] hover:opacity-90 disabled:opacity-50"
+              >
+                {actionLoading ? 'Mengunci...' : 'Ya, Kunci Periode'}
+              </button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
 
-              <p className="text-xs text-[var(--ink-muted)]">
+        <Dialog
+          open={showUnlockModal}
+          onOpenChange={(open) => {
+            if (!actionLoading) setShowUnlockModal(open);
+          }}
+        >
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2 text-[var(--ink)]">
+                <Unlock className="w-5 h-5 text-[var(--accent)]" aria-hidden="true" />
+                <span>Buka Kembali Periode Terkunci</span>
+              </DialogTitle>
+              <DialogDescription>
                 Aksi ini hanya dapat dilakukan oleh peran Admin. Alasan pembukaan
                 kembali wajib diisi (minimal 5 karakter) dan akan dicatat secara
                 permanen di jejak audit.
-              </p>
+              </DialogDescription>
+            </DialogHeader>
 
-              <div className="space-y-1.5">
-                <label className="text-xs font-medium text-[var(--ink-muted)]">
-                  Alasan Pembukaan Kembali
-                </label>
-                <textarea
-                  rows={3}
-                  required
-                  placeholder="Contoh: Koreksi nominal transaksi belanja sayur tanggal 15 Maret..."
-                  value={unlockReason}
-                  onChange={(e) => setUnlockReason(e.target.value)}
-                  className="w-full rounded-md border border-[var(--line)] bg-[var(--surface)] px-3 py-2 text-xs text-[var(--ink-base)] focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
-                />
-              </div>
-
-              <div className="flex items-center justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setShowUnlockModal(false)}
-                  className="px-3 py-1.5 rounded-md border border-[var(--line)] text-xs text-[var(--ink-muted)] hover:bg-[var(--surface-muted)]"
-                >
-                  Batal
-                </button>
-                <button
-                  type="button"
-                  onClick={handleUnlockPeriod}
-                  disabled={actionLoading || unlockReason.trim().length < 5}
-                  className="px-4 py-1.5 rounded-md bg-[var(--accent)] text-xs font-semibold text-[var(--ink-on-accent,#fff)] hover:opacity-90 disabled:opacity-50"
-                >
-                  {actionLoading ? 'Membuka...' : 'Buka Kembali'}
-                </button>
-              </div>
+            <div className="space-y-1.5">
+              <label
+                htmlFor="unlock-reason"
+                className="text-xs font-medium text-[var(--ink-muted)]"
+              >
+                Alasan Pembukaan Kembali
+              </label>
+              <textarea
+                id="unlock-reason"
+                rows={3}
+                required
+                placeholder="Contoh: Koreksi nominal transaksi belanja sayur tanggal 15 Maret..."
+                value={unlockReason}
+                onChange={(e) => setUnlockReason(e.target.value)}
+                className="w-full rounded-md border border-[var(--line)] bg-[var(--surface)] px-3 py-2 text-xs text-[var(--ink)] focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
+              />
             </div>
-          </div>
-        )}
 
-        {/* Modal Pemulihan Perangkat MFA Hilang (PRD E18) */}
-        {showMfaResetModal && targetMemberForMfa && (
-          <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
-            <div className="w-full max-w-md bg-[var(--surface)] border border-[var(--line)] rounded-lg p-5 space-y-4 shadow-xl">
-              <div className="flex items-center gap-2">
-                <KeyRound className="w-5 h-5 text-[var(--accent)] shrink-0" />
-                <h4 className="text-sm font-semibold text-[var(--ink)]">
-                  Pemulihan Perangkat MFA (E18)
-                </h4>
-              </div>
+            <DialogFooter>
+              <button
+                type="button"
+                disabled={actionLoading}
+                onClick={() => setShowUnlockModal(false)}
+                className="px-3 py-1.5 rounded-md border border-[var(--line)] text-xs text-[var(--ink-muted)] hover:bg-[var(--surface-muted)]"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                onClick={handleUnlockPeriod}
+                disabled={actionLoading || unlockReason.trim().length < 5}
+                className="px-4 py-1.5 rounded-md bg-[var(--accent)] text-xs font-semibold text-[var(--ink-on-accent)] hover:opacity-90 disabled:opacity-50"
+              >
+                {actionLoading ? 'Membuka...' : 'Buka Kembali'}
+              </button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
 
-              <p className="text-xs text-[var(--ink-muted)] leading-relaxed">
+        <Dialog
+          open={showMfaResetModal && Boolean(targetMemberForMfa)}
+          onOpenChange={(open) => {
+            if (!mfaResetLoading) {
+              setShowMfaResetModal(open);
+              if (!open) {
+                setTargetMemberForMfa(null);
+                setMfaResetReason('');
+              }
+            }
+          }}
+        >
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2 text-[var(--ink)]">
+                <KeyRound className="w-5 h-5 text-[var(--accent)] shrink-0" aria-hidden="true" />
+                <span>Pemulihan Perangkat MFA</span>
+              </DialogTitle>
+              <DialogDescription>
                 Reset autentikator untuk akun{' '}
                 <strong className="text-[var(--ink)]">
-                  {targetMemberForMfa.email}
+                  {targetMemberForMfa?.email}
                 </strong>
                 . Seluruh faktor TOTP lama akan dihapus dan pengguna diwajibkan
                 mendaftarkan perangkat baru saat login berikutnya.
-              </p>
+              </DialogDescription>
+            </DialogHeader>
 
-              <div className="space-y-1.5">
-                <label className="text-xs font-medium text-[var(--ink-muted)]">
-                  Alasan tertulis pemulihan (minimal 10 karakter):
-                </label>
-                <textarea
-                  rows={3}
-                  required
-                  placeholder="Contoh: Ponsel maker rusak atau hilang, telah diverifikasi secara langsung."
-                  value={mfaResetReason}
-                  onChange={(e) => setMfaResetReason(e.target.value)}
-                  className="w-full rounded-md border border-[var(--line)] bg-[var(--surface)] px-3 py-2 text-xs text-[var(--ink)] focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
-                />
-                <span className="text-[11px] text-[var(--ink-muted)]">
-                  Alasan ini akan dicatat secara permanen di tabel log audit (S-15).
-                </span>
-              </div>
-
-              <div className="flex items-center justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowMfaResetModal(false);
-                    setTargetMemberForMfa(null);
-                    setMfaResetReason('');
-                  }}
-                  className="px-3 py-1.5 rounded-md border border-[var(--line)] text-xs text-[var(--ink-muted)] hover:bg-[var(--surface-muted)]"
-                >
-                  Batal
-                </button>
-                <button
-                  type="button"
-                  onClick={handleMfaReset}
-                  disabled={
-                    mfaResetLoading || mfaResetReason.trim().length < 10
-                  }
-                  className="px-4 py-1.5 rounded-md bg-[var(--danger,#c5221f)] text-xs font-semibold text-white hover:opacity-90 disabled:opacity-50 transition-opacity"
-                >
-                  {mfaResetLoading
-                    ? 'Mereset MFA...'
-                    : 'Ya, Reset Perangkat MFA'}
-                </button>
-              </div>
+            <div className="space-y-1.5">
+              <label
+                htmlFor="mfa-reset-reason"
+                className="text-xs font-medium text-[var(--ink-muted)]"
+              >
+                Alasan tertulis pemulihan (minimal 10 karakter):
+              </label>
+              <textarea
+                id="mfa-reset-reason"
+                rows={3}
+                required
+                placeholder="Contoh: Ponsel maker rusak atau hilang, telah diverifikasi secara langsung."
+                value={mfaResetReason}
+                onChange={(e) => setMfaResetReason(e.target.value)}
+                className="w-full rounded-md border border-[var(--line)] bg-[var(--surface)] px-3 py-2 text-xs text-[var(--ink)] focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
+              />
+              <span className="text-[11px] text-[var(--ink-muted)]">
+                Alasan ini akan dicatat secara permanen di tabel log audit.
+              </span>
             </div>
-          </div>
-        )}
+
+            <DialogFooter>
+              <button
+                type="button"
+                disabled={mfaResetLoading}
+                onClick={() => {
+                  setShowMfaResetModal(false);
+                  setTargetMemberForMfa(null);
+                  setMfaResetReason('');
+                }}
+                className="px-3 py-1.5 rounded-md border border-[var(--line)] text-xs text-[var(--ink-muted)] hover:bg-[var(--surface-muted)]"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                onClick={handleMfaReset}
+                disabled={
+                  mfaResetLoading || mfaResetReason.trim().length < 10
+                }
+                className="px-4 py-1.5 rounded-md bg-[var(--danger)] text-xs font-semibold text-white hover:opacity-90 disabled:opacity-50 transition-opacity"
+              >
+                {mfaResetLoading
+                  ? 'Mereset MFA...'
+                  : 'Ya, Reset Perangkat MFA'}
+              </button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
     </div>
   );
 }

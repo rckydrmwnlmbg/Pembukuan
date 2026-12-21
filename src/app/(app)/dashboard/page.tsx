@@ -17,7 +17,7 @@ export default async function DashboardPage({
 
   let kitchens: DashboardKitchenItem[] = [];
 
-  // 1. Ambil dapur nyata milik pengguna dari Supabase
+  // Ambil dapur milik pengguna dari Supabase
   if (supabase && user.id !== '00000000-0000-4000-8000-000000000001') {
     try {
       const realKitchens = await listUserKitchens(supabase, user.id);
@@ -48,7 +48,7 @@ export default async function DashboardPage({
     }
   }
 
-  // 2. Fallback untuk sesi demo testing saja
+  // Fallback hanya untuk sesi pengujian demo
   if (kitchens.length === 0 && user.id === '00000000-0000-4000-8000-000000000001') {
     kitchens = defaultLedgerStore.listKitchenMeta();
   }

@@ -4,6 +4,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import Link from 'next/link';
 import { AlertCircle, ArrowLeft, Check, Copy, ShieldCheck, QrCode } from 'lucide-react';
 import { PeriodEquation } from '@/components/domain/PeriodEquation';
+import { Skeleton } from '@/components/ui/Skeleton';
 import { getMfaSetupAction, verifyMfaAction } from '@/server/auth/actions';
 
 export default function MfaVerificationPage() {
@@ -136,26 +137,25 @@ export default function MfaVerificationPage() {
 
   return (
     <div className="min-h-screen grid grid-cols-1 lg:grid-cols-2 bg-[var(--canvas)]">
-      {/* Kolom Kiri: Formulir MFA */}
       <div className="flex flex-col justify-between p-6 sm:p-12 lg:p-16">
         <div>
           <Link
             href="/"
-            className="inline-flex items-center gap-2 text-sm text-[var(--ink-muted)] hover:text-[var(--ink)] transition-colors"
+            className="inline-flex min-h-[44px] items-center gap-2 text-sm text-[var(--ink-muted)] hover:text-[var(--ink)] transition-colors"
           >
-            <ArrowLeft className="w-4 h-4" />
-            <span>Kembali ke Beranda</span>
+            <ArrowLeft className="w-4 h-4" aria-hidden="true" />
+            <span>Kembali ke beranda</span>
           </Link>
         </div>
 
-        <div className="mx-auto w-full max-w-[420px] py-8">
+        <main className="mx-auto w-full max-w-[420px] py-8">
           <div className="mb-6 flex items-center justify-between">
             <span className="font-semibold text-lg tracking-tight text-[var(--ink)]">
               Kasdapur
             </span>
             <span className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-xs font-medium bg-[var(--surface-muted)] text-[var(--ink-muted)] border border-[var(--line)]">
-              <ShieldCheck className="w-3.5 h-3.5 text-[var(--accent)]" />
-              <span>{mode === 'enroll' ? 'Pendaftaran Wajib' : 'Wajib MFA'}</span>
+              <ShieldCheck className="w-3.5 h-3.5 text-[var(--accent)]" aria-hidden="true" />
+              <span>{mode === 'enroll' ? 'Pendaftaran wajib' : 'Wajib MFA'}</span>
             </span>
           </div>
 
@@ -164,15 +164,26 @@ export default function MfaVerificationPage() {
               role="alert"
               className="mb-4 flex items-start gap-2.5 rounded-md border border-[var(--danger)]/30 bg-[var(--danger-subtle)] p-3 text-xs text-[var(--danger)]"
             >
-              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
               <span>{errorMsg}</span>
             </div>
           )}
 
           {isInitializing ? (
-            <div className="space-y-4 py-8 text-center text-xs text-[var(--ink-muted)]">
-              <div className="w-8 h-8 mx-auto border-2 border-[var(--accent)] border-t-transparent rounded-full animate-spin" />
-              <p>Menyiapkan sesi autentikasi...</p>
+            <div role="status" className="space-y-5 py-4">
+              <div className="space-y-2">
+                <Skeleton className="h-7 w-56" />
+                <Skeleton className="h-4 w-full" />
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                {[0, 1, 2, 3, 4, 5].map((i) => (
+                  <Skeleton key={i} className="w-11 h-[52px]" />
+                ))}
+              </div>
+              <Skeleton className="h-11 w-full" />
+              <p className="text-xs text-[var(--ink-muted)]">
+                Menyiapkan sesi autentikasi...
+              </p>
             </div>
           ) : (
             <form onSubmit={handleMfaSubmit} className="space-y-5">
@@ -180,7 +191,7 @@ export default function MfaVerificationPage() {
                 <div className="space-y-4">
                   <div>
                     <h1 className="text-xl font-semibold tracking-tight text-[var(--ink)]">
-                      Daftarkan Autentikator (TOTP)
+                      Daftarkan autentikator (TOTP)
                     </h1>
                     <p className="mt-1 text-xs text-[var(--ink-muted)] leading-relaxed">
                       Akun Anda wajib dilindungi autentikasi dua faktor. Pindai kode QR berikut menggunakan aplikasi autentikator (seperti Google Authenticator, Microsoft Authenticator, atau Aegis).
@@ -191,11 +202,13 @@ export default function MfaVerificationPage() {
                     <div className="flex flex-col items-center justify-center p-4 rounded-lg border border-[var(--line)] bg-[var(--surface)]">
                       <img
                         src={qrCode}
-                        alt="Kode QR Pendaftaran MFA TOTP"
+                        alt="Kode QR pendaftaran MFA TOTP"
+                        width={176}
+                        height={176}
                         className="w-44 h-44 object-contain"
                       />
                       <span className="mt-2 text-[11px] text-[var(--ink-muted)] flex items-center gap-1">
-                        <QrCode className="w-3.5 h-3.5" />
+                        <QrCode className="w-3.5 h-3.5" aria-hidden="true" />
                         Pindai dengan aplikasi autentikator
                       </span>
                     </div>
@@ -211,16 +224,16 @@ export default function MfaVerificationPage() {
                         <button
                           type="button"
                           onClick={handleCopySecret}
-                          className="inline-flex items-center gap-1 px-2 py-1 rounded bg-[var(--surface)] border border-[var(--line)] hover:bg-[var(--canvas)] transition-colors text-[11px] font-sans font-medium text-[var(--accent)] shrink-0"
+                          className="inline-flex min-h-[44px] min-w-[44px] sm:min-h-[32px] sm:min-w-0 items-center justify-center gap-1 px-2.5 py-1 rounded-md bg-[var(--surface)] border border-[var(--line)] hover:bg-[var(--canvas)] transition-colors text-[11px] font-sans font-medium text-[var(--accent)] shrink-0"
                         >
                           {copied ? (
                             <>
-                              <Check className="w-3.5 h-3.5 text-emerald-600" />
+                              <Check className="w-3.5 h-3.5 text-[var(--ok)]" aria-hidden="true" />
                               <span>Tersalin</span>
                             </>
                           ) : (
                             <>
-                              <Copy className="w-3.5 h-3.5" />
+                              <Copy className="w-3.5 h-3.5" aria-hidden="true" />
                               <span>Salin</span>
                             </>
                           )}
@@ -246,7 +259,6 @@ export default function MfaVerificationPage() {
                 </div>
               )}
 
-              {/* Enam kotak digit 44x52 (DESIGN.md §7) */}
               <div
                 className="flex items-center justify-between gap-2"
                 onPaste={handlePaste}
@@ -272,37 +284,36 @@ export default function MfaVerificationPage() {
               <button
                 type="submit"
                 disabled={isLoading}
-                className="h-10 w-full rounded-md bg-[var(--accent)] text-sm font-semibold text-[var(--ink-on-accent,#fff)] hover:bg-[var(--accent-hover)] active:bg-[var(--accent-press)] transition-colors focus:outline-none focus:ring-2 focus:ring-[var(--focus-ring)] focus:ring-offset-2 disabled:opacity-50"
+                className="min-h-[44px] w-full rounded-md bg-[var(--accent)] text-sm font-semibold text-[var(--ink-on-accent)] hover:bg-[var(--accent-hover)] active:bg-[var(--accent-press)] transition-colors focus:outline-none focus:ring-2 focus:ring-[var(--focus-ring)] focus:ring-offset-2 disabled:opacity-50"
               >
                 {isLoading
                   ? 'Memverifikasi...'
                   : mode === 'enroll'
-                    ? 'Aktifkan & Masuk'
-                    : 'Verifikasi Kode'}
+                    ? 'Aktifkan dan masuk'
+                    : 'Verifikasi kode'}
               </button>
 
               <div className="flex items-center justify-between pt-2 text-xs">
                 <Link
                   href="/login"
-                  className="text-[var(--accent)] hover:underline"
+                  className="inline-flex min-h-[44px] items-center text-[var(--accent)] hover:underline"
                 >
                   Kembali ke formulir login
                 </Link>
                 <span className="text-[var(--ink-muted)]">
-                  Verifikasi Dua Langkah
+                  Verifikasi dua langkah
                 </span>
               </div>
             </form>
           )}
-        </div>
+        </main>
 
-        <div className="text-xs text-[var(--ink-muted)]">
-          &copy; 2026 Kasdapur. Lingkungan terisolasi per dapur (MFA Wajib).
-        </div>
+        <footer className="text-xs text-[var(--ink-muted)]">
+          &copy; 2026 Kasdapur. Lingkungan terisolasi per dapur (MFA wajib).
+        </footer>
       </div>
 
-      {/* Kolom Kanan: Petrol Solid 50% Desktop */}
-      <div className="hidden lg:flex flex-col justify-between p-12 lg:p-16 bg-[var(--accent)] text-[var(--ink-on-accent,#fff)]">
+      <aside className="hidden lg:flex flex-col justify-between p-12 lg:p-16 bg-[var(--accent)] text-[var(--ink-on-accent)]">
         <div className="flex items-center justify-between">
           <span className="text-xs font-medium text-white/90">
             Verifikasi dua langkah
@@ -317,12 +328,20 @@ export default function MfaVerificationPage() {
             <h2 className="text-2xl font-medium tracking-tight">
               Verifikasi berlapis setiap sesi
             </h2>
-            <p className="text-sm opacity-85 leading-relaxed">
+            <p className="text-sm text-white/90 leading-relaxed">
               Setiap maker dan admin wajib mengaktifkan autentikasi dua faktor (TOTP). Seluruh transaksi keuangan dilindungi dari kebocoran kata sandi tunggal.
             </p>
           </div>
 
-          <div className="rounded-lg bg-white p-5 text-[var(--ink)] border border-white/20">
+          <div className="rounded-lg bg-[var(--surface)] p-4 text-[var(--ink)] border border-[var(--line)] space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-medium text-[var(--ink-muted)]">
+                Dapur Cempaka
+              </span>
+              <span className="px-2 py-0.5 rounded text-[11px] font-medium bg-[var(--surface-muted)] text-[var(--ink-muted)] border border-[var(--line)]">
+                Data contoh
+              </span>
+            </div>
             <PeriodEquation
               kitchenId="10000000-0000-4000-8000-000000000001"
               periodStatus="open"
@@ -339,10 +358,10 @@ export default function MfaVerificationPage() {
           </div>
         </div>
 
-        <div className="text-xs opacity-70">
-          Kasdapur — Perlindungan integritas buku kas per dapur.
+        <div className="text-xs text-white/85">
+          Kasdapur: Perlindungan integritas buku kas per dapur.
         </div>
-      </div>
+      </aside>
     </div>
   );
 }

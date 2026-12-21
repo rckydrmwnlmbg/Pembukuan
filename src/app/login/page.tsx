@@ -7,10 +7,8 @@ import { PeriodEquation } from '@/components/domain/PeriodEquation';
 import { signInAction, verifyMfaAction } from '@/server/auth/actions';
 
 export default function LoginPage() {
-  // Mode: 'credentials' -> 'mfa' -> 'success'
   const [step, setStep] = useState<'credentials' | 'mfa'>('credentials');
 
-  // Credentials state
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -18,7 +16,6 @@ export default function LoginPage() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
-  // MFA 6 digits state
   const [mfaDigits, setMfaDigits] = useState(['', '', '', '', '', '']);
   const digitRefs = useRef<(HTMLInputElement | null)[]>([]);
 
@@ -32,9 +29,9 @@ export default function LoginPage() {
     if (typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search);
       if (params.get('confirmed') === 'true') {
-        setSuccessMsg('Email berhasil dikonfirmasi! Silakan masuk dengan akun Anda.');
+        setSuccessMsg('Email berhasil dikonfirmasi. Silakan masuk dengan akun Anda.');
       } else if (params.get('password_updated') === 'true') {
-        setSuccessMsg('Kata sandi berhasil diperbarui! Silakan masuk dengan kata sandi baru Anda.');
+        setSuccessMsg('Kata sandi berhasil diperbarui. Silakan masuk dengan kata sandi baru Anda.');
       }
     }
   }, []);
@@ -135,20 +132,18 @@ export default function LoginPage() {
 
   return (
     <div className="min-h-screen grid grid-cols-1 lg:grid-cols-2 bg-[var(--canvas)]">
-      {/* Kolom Kiri: Formulir (Maks 380px di Tengah) */}
       <div className="flex flex-col justify-between p-6 sm:p-12 lg:p-16">
         <div>
           <Link
             href="/"
-            className="inline-flex items-center gap-1.5 text-xs text-[var(--ink-muted)] hover:text-[var(--ink)] font-medium transition-colors"
+            className="inline-flex min-h-[44px] items-center gap-1.5 text-xs text-[var(--ink-muted)] hover:text-[var(--ink)] font-medium transition-colors"
           >
-            <ArrowLeft className="w-3.5 h-3.5" />
-            <span>Kembali ke Beranda</span>
+            <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>Kembali ke beranda</span>
           </Link>
         </div>
 
-        <div className="w-full max-w-[380px] mx-auto py-8 text-left">
-          {/* Logo / Brand */}
+        <main className="w-full max-w-[380px] mx-auto py-8 text-left">
           <div className="mb-6">
             <span className="text-base font-bold tracking-tight text-[var(--accent)]">
               Kasdapur
@@ -158,19 +153,19 @@ export default function LoginPage() {
           {errorMsg && (
             <div
               role="alert"
-              className="mb-5 p-3 rounded-lg bg-[var(--danger-subtle)] border border-[var(--danger)] text-xs text-[var(--danger)] flex items-start gap-2.5"
+              className="mb-5 p-3 rounded-md bg-[var(--danger-subtle)] border border-[var(--danger)] text-xs text-[var(--danger)] flex items-start gap-2.5"
             >
-              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
               <span>{errorMsg}</span>
             </div>
           )}
 
           {successMsg && (
             <div
-              role="alert"
-              className="mb-5 p-3 rounded-lg bg-[var(--ok-subtle)] border border-[var(--ok)] text-xs text-[var(--ok)] flex items-start gap-2.5"
+              role="status"
+              className="mb-5 p-3 rounded-md bg-[var(--ok-subtle)] border border-[var(--ok)] text-xs text-[var(--ok)] flex items-start gap-2.5"
             >
-              <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+              <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
               <span>{successMsg}</span>
             </div>
           )}
@@ -186,7 +181,6 @@ export default function LoginPage() {
                 </p>
               </div>
 
-              {/* Email */}
               <div className="space-y-1.5">
                 <label
                   htmlFor="email-input"
@@ -202,19 +196,18 @@ export default function LoginPage() {
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  className="h-10 w-full rounded-lg border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-xs text-[var(--ink)] focus:outline-none focus:ring-2 focus:ring-[var(--focus-ring)]"
+                  className="h-10 w-full rounded-md border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-xs text-[var(--ink)] focus:outline-none focus:ring-2 focus:ring-[var(--focus-ring)]"
                   placeholder="nama@organisasi.id"
                 />
               </div>
 
-              {/* Kata Sandi */}
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between">
                   <label
                     htmlFor="password-input"
                     className="text-xs font-semibold text-[var(--ink)]"
                   >
-                    Kata Sandi
+                    Kata sandi
                   </label>
                 </div>
                 <div className="relative">
@@ -226,16 +219,16 @@ export default function LoginPage() {
                     required
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    className="h-10 w-full rounded-lg border border-[var(--line-strong)] bg-[var(--surface)] px-3 pr-10 text-xs text-[var(--ink)] focus:outline-none focus:ring-2 focus:ring-[var(--focus-ring)]"
+                    className="h-10 w-full rounded-md border border-[var(--line-strong)] bg-[var(--surface)] px-3 pr-12 text-xs text-[var(--ink)] focus:outline-none focus:ring-2 focus:ring-[var(--focus-ring)]"
                     placeholder="Masukkan kata sandi"
                   />
                   <button
                     type="button"
                     onClick={() => setShowPassword(!showPassword)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--ink-muted)] hover:text-[var(--ink)]"
+                    className="absolute right-0 top-1/2 -translate-y-1/2 flex min-h-[44px] min-w-[44px] items-center justify-center text-[var(--ink-muted)] hover:text-[var(--ink)]"
                     aria-label={showPassword ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'}
                   >
-                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    {showPassword ? <EyeOff className="w-4 h-4" aria-hidden="true" /> : <Eye className="w-4 h-4" aria-hidden="true" />}
                   </button>
                 </div>
               </div>
@@ -243,28 +236,26 @@ export default function LoginPage() {
               <button
                 type="submit"
                 disabled={isLoading}
-                className="h-10 w-full rounded-lg bg-[var(--accent)] text-xs font-semibold text-white shadow-2xs hover:bg-[var(--accent-hover)] active:bg-[var(--accent-press)] transition-colors focus:outline-none focus:ring-2 focus:ring-[var(--focus-ring)] focus:ring-offset-2 disabled:opacity-50"
+                className="min-h-[44px] w-full rounded-md bg-[var(--accent)] text-xs font-semibold text-[var(--ink-on-accent)] hover:bg-[var(--accent-hover)] active:bg-[var(--accent-press)] transition-colors focus:outline-none focus:ring-2 focus:ring-[var(--focus-ring)] focus:ring-offset-2 disabled:opacity-50"
               >
-                {isLoading ? 'Memproses...' : 'Masuk ke Sistem'}
+                {isLoading ? 'Memproses...' : 'Masuk ke sistem'}
               </button>
 
               <div className="pt-2 text-center text-[11px] text-[var(--ink-muted)] border-t border-[var(--line)]">
-                Akses khusus staf terotorisasi. Pendaftaran hanya melalui undangan Administrator.
+                Akses khusus staf terotorisasi. Pendaftaran hanya melalui undangan admin.
               </div>
             </form>
           ) : (
-            /* Langkah MFA */
             <form onSubmit={handleMfaSubmit} className="space-y-6">
               <div>
                 <h1 className="text-2xl font-bold tracking-tight text-[var(--ink)]">
-                  Verifikasi Autentikator
+                  Verifikasi autentikator
                 </h1>
                 <p className="mt-1 text-xs text-[var(--ink-muted)] leading-relaxed">
                   Masukkan 6 digit kode dari aplikasi autentikator (TOTP) Anda.
                 </p>
               </div>
 
-              {/* 6 Digit Input Boxes */}
               <div className="flex justify-between gap-2">
                 {mfaDigits.map((digit, idx) => (
                   <input
@@ -275,11 +266,12 @@ export default function LoginPage() {
                     type="text"
                     inputMode="numeric"
                     maxLength={1}
+                    aria-label={`Digit ke-${idx + 1}`}
                     value={digit}
                     onChange={(e) => handleDigitChange(idx, e.target.value)}
                     onKeyDown={(e) => handleKeyDown(idx, e)}
                     onPaste={handlePaste}
-                    className="h-12 w-11 rounded-lg border border-[var(--line-strong)] bg-[var(--surface)] text-center text-lg font-bold tabular-nums text-[var(--ink)] focus:outline-none focus:ring-2 focus:ring-[var(--focus-ring)]"
+                    className="h-12 w-11 rounded-md border border-[var(--line-strong)] bg-[var(--surface)] text-center text-lg font-bold tabular-nums text-[var(--ink)] focus:outline-none focus:ring-2 focus:ring-[var(--focus-ring)]"
                   />
                 ))}
               </div>
@@ -287,43 +279,49 @@ export default function LoginPage() {
               <button
                 type="submit"
                 disabled={isLoading}
-                className="h-10 w-full rounded-lg bg-[var(--accent)] text-xs font-semibold text-white shadow-2xs hover:bg-[var(--accent-hover)] active:bg-[var(--accent-press)] transition-colors focus:outline-none focus:ring-2 focus:ring-[var(--focus-ring)] focus:ring-offset-2 disabled:opacity-50"
+                className="min-h-[44px] w-full rounded-md bg-[var(--accent)] text-xs font-semibold text-[var(--ink-on-accent)] hover:bg-[var(--accent-hover)] active:bg-[var(--accent-press)] transition-colors focus:outline-none focus:ring-2 focus:ring-[var(--focus-ring)] focus:ring-offset-2 disabled:opacity-50"
               >
-                {isLoading ? 'Memverifikasi...' : 'Verifikasi & Masuk'}
+                {isLoading ? 'Memverifikasi...' : 'Verifikasi dan masuk'}
               </button>
 
               <div className="text-center">
                 <button
                   type="button"
                   onClick={() => setStep('credentials')}
-                  className="text-xs text-[var(--ink-muted)] hover:text-[var(--ink)] underline"
+                  className="inline-flex min-h-[44px] items-center text-xs text-[var(--ink-muted)] hover:text-[var(--ink)] underline"
                 >
-                  Kembali ke email & kata sandi
+                  Kembali ke email dan kata sandi
                 </button>
               </div>
             </form>
           )}
-        </div>
+        </main>
 
-        <div className="text-xs text-[var(--ink-muted)]">
-          &copy; 2026 Kasdapur &bull; Khusus Pembukuan SPPG Yayasan
-        </div>
+        <footer className="text-xs text-[var(--ink-muted)]">
+          &copy; 2026 Kasdapur. Khusus pembukuan SPPG yayasan.
+        </footer>
       </div>
 
-      {/* Kolom Kanan: Petrol Solid (#0B4F6C) sesuai DESIGN.md §7 */}
-      <div className="hidden lg:flex flex-col justify-center items-center bg-[var(--accent)] p-12 text-white">
+      <aside className="hidden lg:flex flex-col justify-center items-center bg-[var(--accent)] p-12 text-[var(--ink-on-accent)]">
         <div className="w-full max-w-md space-y-6">
           <div className="text-left space-y-2">
             <h2 className="text-xl font-medium tracking-tight text-white leading-snug">
               Setiap dapur punya buku dan saldonya sendiri.
             </h2>
-            <p className="text-xs text-white/80 leading-relaxed">
+            <p className="text-xs text-white/85 leading-relaxed">
               Dari bukti transfer ke buku kas Excel secara otomatis, dengan verifikasi manusia sebelum posting dan ekspor format Plombokan.
             </p>
           </div>
 
-          {/* Strip Persamaan Pratinjau (Komponen Asli, Data Contoh) */}
-          <div className="rounded-lg bg-[var(--surface)] p-1 text-[var(--ink)] shadow-sm">
+          <div className="rounded-lg bg-[var(--surface)] p-3 text-[var(--ink)] space-y-2">
+            <div className="flex items-center justify-between px-1">
+              <span className="text-xs font-medium text-[var(--ink-muted)]">
+                Dapur Cempaka
+              </span>
+              <span className="px-2 py-0.5 rounded text-[11px] font-medium bg-[var(--surface-muted)] text-[var(--ink-muted)] border border-[var(--line)]">
+                Data contoh
+              </span>
+            </div>
             <PeriodEquation
               kitchenId="demo"
               periodStatus="open"
@@ -338,7 +336,7 @@ export default function LoginPage() {
             />
           </div>
         </div>
-      </div>
+      </aside>
     </div>
   );
 }

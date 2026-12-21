@@ -27,9 +27,8 @@ function arrayBufferToBase64(buffer: ArrayBuffer): string {
 }
 
 /**
- * Area unggah bukti transfer sesuai `DESIGN.md` §5.5:
- * Panel dengan batas 1px solid, padding 24px, tanpa kotak putus-putus raksasa atau ikon awan.
- * Menampilkan nama dapur aktif dan status per berkas setelah diunggah.
+ * Area unggah bukti transfer: panel batas 1px solid dengan nama dapur aktif
+ * dan status per berkas setelah diunggah.
  */
 export function UploadDropzone({
   kitchenId,
@@ -55,7 +54,7 @@ export function UploadDropzone({
           name: `${files.length} berkas dipilih`,
           state: 'rejected',
           detail:
-            'Maksimal 20 berkas per unggahan (PRD FR-F3.1). Kurangi jumlah berkas lalu coba lagi.',
+            'Maksimal 20 berkas per unggahan. Kurangi jumlah berkas lalu coba lagi.',
         },
       ]);
       return;

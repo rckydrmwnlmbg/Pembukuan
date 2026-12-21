@@ -11,10 +11,6 @@ export interface EmptyStateProps {
   className?: string;
 }
 
-/**
- * Komponen Kondisi Kosong Enterprise (DESIGN.md §5.6).
- * Ajakan bertindak konkret, tanpa ilustrasi kartun, tanpa koin 3D.
- */
 export function EmptyState({
   title,
   description,

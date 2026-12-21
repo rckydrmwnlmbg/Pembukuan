@@ -17,10 +17,6 @@ export interface SelectProps
   options?: SelectOption[];
 }
 
-/**
- * Komponen Select Enterprise (DESIGN.md §5.2).
- * Tinggi 36px, radius 6px, chevron bawaan, label kalimat biasa.
- */
 export const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
   function Select(
     {
@@ -82,7 +78,7 @@ export const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
 
         {errorText ? (
           <p id={errorId} className="text-xs text-[var(--danger)] flex items-center gap-1" role="alert">
-            <AlertTriangle className="w-3 h-3 shrink-0" />
+            <AlertTriangle className="w-3 h-3 shrink-0" aria-hidden="true" />
             <span>{errorText}</span>
           </p>
         ) : helperText ? (

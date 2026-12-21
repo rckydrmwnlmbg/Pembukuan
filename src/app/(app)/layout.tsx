@@ -20,7 +20,7 @@ export default async function AppShellLayout({
 
   let serializedKitchens: SidebarKitchenMeta[] = [];
 
-  // 1. Coba ambil dari database Supabase pengguna nyata
+  // Ambil dapur milik pengguna dari Supabase
   if (supabase && user.id !== '00000000-0000-4000-8000-000000000001') {
     try {
       const realKitchens = await listUserKitchens(supabase, user.id);
@@ -37,7 +37,7 @@ export default async function AppShellLayout({
     }
   }
 
-  // 2. Fallback untuk sesi demo testing saja
+  // Fallback hanya untuk sesi pengujian demo
   if (serializedKitchens.length === 0 && user.id === '00000000-0000-4000-8000-000000000001') {
     const allKitchens = defaultLedgerStore.listKitchenMeta();
     serializedKitchens = allKitchens.map((k) => ({
@@ -51,14 +51,12 @@ export default async function AppShellLayout({
   }
 
   return (
-    <div className="flex flex-col lg:flex-row min-h-screen bg-[var(--canvas)] text-[var(--ink)]">
-      {/* Sidebar Navigasi Tetap di Kiri (Linear / Stripe Style) */}
+    <div className="flex flex-col md:flex-row min-h-screen bg-[var(--canvas)] text-[var(--ink)]">
       <Sidebar
         kitchens={serializedKitchens}
         userEmail={user?.email || 'Staf Keuangan'}
       />
 
-      {/* Area Konten Utama */}
       <main className="flex flex-1 flex-col min-w-0 overflow-y-auto">
         <div className="w-full max-w-[1440px] mx-auto p-4 sm:p-6 lg:p-8">
           {children}

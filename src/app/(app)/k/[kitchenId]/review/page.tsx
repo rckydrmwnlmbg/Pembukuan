@@ -36,18 +36,16 @@ export default async function KitchenReviewPage({ params }: ReviewPageProps) {
   let kitchenMeta: ReviewKitchenMeta | undefined;
   let uploads: UploadRecord[] = [];
 
-  // 1. Ambil data dapur dan antrean unggahan dari Supabase nyata
   if (supabase && user.id !== '00000000-0000-4000-8000-000000000001') {
     try {
       const res = await getSupabaseKitchenLedger(supabase, kitchenId);
       kitchenMeta = res.kitchen;
       uploads = await listSupabaseUploads(supabase, kitchenId, 'reviewable');
     } catch {
-      // Abaikan jika bukan dapur nyata
+      // Gunakan fallback demo jika bukan dapur Supabase
     }
   }
 
-  // 2. Fallback untuk sesi demo testing
   if (!kitchenMeta) {
     try {
       const ledgerData = defaultLedgerStore.getKitchenLedger(kitchenId);
@@ -63,7 +61,7 @@ export default async function KitchenReviewPage({ params }: ReviewPageProps) {
   }
 
   return (
-    <main className="space-y-5">
+    <div className="space-y-5">
       <ReviewWorkspace
         kitchen={{
           id: kitchenMeta.id,
@@ -78,6 +76,6 @@ export default async function KitchenReviewPage({ params }: ReviewPageProps) {
         }}
         initialUploads={uploads}
       />
-    </main>
+    </div>
   );
 }

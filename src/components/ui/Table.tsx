@@ -121,7 +121,7 @@ export function TableCell({
     <td
       className={`px-3 py-2.5 text-xs text-[var(--ink)] whitespace-nowrap ${
         alignRight ? 'text-right' : alignCenter ? 'text-center' : 'text-left'
-      } ${tabular ? 'tabular-nums font-mono' : ''} ${
+      } ${tabular ? 'tabular-nums' : ''} ${
         stickyLeft ? 'sticky left-0 bg-[var(--surface)] z-10' : ''
       } ${className}`.trim()}
       {...props}
